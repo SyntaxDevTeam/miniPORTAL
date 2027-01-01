@@ -12,6 +12,7 @@
     ]
   },
   "protected": false,
+  "maintenance": { "status": "active" },
   "distribution": {
     "access": "public"
   },

@@ -14,19 +14,23 @@ at least one supported OAuth/OIDC provider.
 
 ## Distribution scope
 
-This repository is generated from the clean `install/cms` runtime. It contains
-the installer, Core, public modules and templates needed by a new miniPORTAL
-installation. It does not contain local secrets, production data, build tools
-belonging to the source installation or SyntaxDevTeam's dedicated modules:
+The initial public distribution includes Core, installer, templates and these
+nine public modules:
 
-- Econizer,
-- Minecraft Console,
-- Licences,
-- Plugin Stats.
+- Articles
+- CoreAuth
+- CoreAuthPolicyExtension
+- CorePages
+- FileLibrary
+- System
+- Team
+- UserProfile
+- Widgets
 
-Dedicated modules can still be installed later as reviewed, signed packages
-through the module manager. They are intentionally unavailable in the initial
-installation wizard.
+Licensed extensions are not bundled in the initial installer; where offered,
+they may be installed separately as reviewed, signed packages. Source-only
+modules are not part of the public distribution. This repository does not
+contain local secrets or production data.
 
 ## Source and updates
 

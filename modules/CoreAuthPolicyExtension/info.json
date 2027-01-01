@@ -12,6 +12,8 @@
     ]
   },
   "protected": false,
+  "distribution": { "access": "public" },
+  "maintenance": { "status": "active" },
   "origin": {
     "type": "bundled",
     "url": "https://github.com/SyntaxDevTeam/miniPORTAL"

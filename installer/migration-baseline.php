@@ -24,23 +24,6 @@ return array (
       '20261121_article_statuses.sql' => 'e2834223f976713bb793eee2e9b955bd950aebb35570c7f0fd0b26b1b418bd3f',
       '20261121_recover_empty_article_status.sql' => 'e5fd55988f1bf0fa51e8a57f3b13bf708a5c8cb83d54a15f22bf2a807e515283',
     ),
-    'build_explorer' =>
-    array (
-      '20260619_local_artifact_upload.sql' => 'cf1bdb3b0c557eed634b61dcdd0da4f0ca04e3ec36541ed8954f14952e6a2aa1',
-      '20260620_ci_build_history.sql' => '7a22e16b49b418672d365675a990516793abae8ae57de6b771449ffb01918e8e',
-      '20260726_version_scoped_ci_build_numbers.sql' => '4b15604d99f18101bef46ec273d839e96ab2926aba5d3e305d6746f96c830a9d',
-      '20260728_project_access.sql' => 'dce11fb4867e38918f0ce6136a09b5b8277f57dcb648c00d3e619c2780df0c6a',
-      '20260818_build_explorer_v2.sql' => '347742375d8bf3a0c0cc8b13065b3c8be2d4b0c74b63270f8f5ccfcb85783722',
-      '20260818_build_explorer_v2_1_compatible_platforms.sql' => '1fab2007b54ad94f91caf2a63d8f0c44da4e02a300b2a32421dd39f7b8274fd1',
-      '20260818_build_explorer_v2_1_retention.sql' => '15cb0a282592a0b9facdff34d5b75f86cd7aa11b68df00eb3b102f762ec20374',
-      '20261109_manual_v2_builds.sql' => 'b0d6303352a25d433f22399498f55e3b8cd02ee742c0c5e8943d5dbf9ce5aa38',
-      '20261109_retention_channel_limits.sql' => '61645ef137a466987ace5dff50fa6491c83945a02ab0e549af4a04b40c0227e9',
-    ),
-    'cooperation' =>
-    array (
-      '20261025_strip_settings.sql' => '665d0d3151d6e4daa14874b0b0a7d4b0874ff10f93320022facecc83ccd07e1c',
-      '20261103_long_descriptions.sql' => '47efb933f367aa0ccc61159610d288c3c7e403b48f5681c36258dd51c457afb4',
-    ),
     'core_auth' =>
     array (
       '20260615_roles_and_user_approval.sql' => 'c4a2022af25a7d3febe63e8e97069f3357be1e51e0fc5cf14d1322780aa8a18b',
@@ -75,77 +58,16 @@ return array (
       '20261025_homepage_technologies.sql' => '49ee7d5e48633b50b40649fc53e59e62a9f0df9829c8e258b664878aaaed8ce3',
       '20261108_contact_people.sql' => '34db9eed18282c4e4a7dd128e84202c9a1949867cc950d4f39aa2e60650ac50a',
     ),
-    'database_manager' =>
-    array (
-      '20260617_database_manage_permission.sql' => '542dc12fb8466b304fbef277cba25646e8d74628fb050a00fe8898af9c010636',
-    ),
-    'discord_integration' =>
-    array (
-    ),
-    'event_calendar' =>
-    array (
-      '20261102_markdown.sql' => '362f9d42bf28dcb4ab3d523e661cd980bcb38d0811ab5e8d50479f1fb9aa076b',
-      '20261102_notifications.sql' => 'ffbc3f951522055a824bb8d919b7f2aa5d8d01df077daa00108a4cb78f4cb786',
-      '20261104_discord_choice.sql' => 'e2a3238ed37cbaa2fa7f82173b3e58d707a30c3a444b6f9919977452f6171544',
-      '20261117_wizard.sql' => 'bbf0aaf7cf735d1b2b1346e481471d29657c9205f3467e040c340f6b008e3834',
-    ),
     'file_library' =>
-    array (
-    ),
-    'gallery' =>
-    array (
-    ),
-    'help_center' =>
-    array (
-      '20261109_staff_visibility.sql' => '1ed0b603e26e3c47466373c5a0de8c8c363ee36559b096fee939c595bab29798',
-    ),
-    'media_library' =>
-    array (
-      '20260702_tinify_usage.sql' => 'af840b07e6f509b1864edb0883896599c837d6b9c5ec66c0c8921a8cabfc82e8',
-    ),
-    'minecraft_accounts' =>
-    array (
-    ),
-    'plugin_translator' =>
-    array (
-      '20260618_public_translation_workflow.sql' => 'e60051f0fc5defa8d5099a399a65171c9f72e38f851272dea0299ad586be9beb',
-      '20260618_translation_language_and_ux.sql' => '2f5fb764506e0ef06294613f4b0cb6783379f0641348cfe24c39971633f7f41a',
-      '20260619_translation_page_link_and_manager_actions.sql' => '9afb6cbea25758ba1baaea60959bd57aa165bbff7f0d39c86afdb7af186ae1c0',
-      '20260619_translation_project_catalog.sql' => '41cf657359dc41eddfa9121afa2cd48b541f5bc1bd1ef3a3284183cd52728d52',
-    ),
-    'projects' =>
-    array (
-      '20260620_remove_required_summary.sql' => '6e67fb51e99250a446401be0fe63a6fbd440a991810f4a4f0861dcb734ff6f05',
-      '20260702_project_integration_fields.sql' => '9e44d39e185fc1ca1cb0af8f2d039160a02d6f411b3e7edd4c93094ad30ba18f',
-      '20260803_project_categories.sql' => '1d196048352a33edb8f38c174e2f11dc3cff631351c9c72dfaf1315f39fcbe9b',
-    ),
-    'recruitment' =>
-    array (
-    ),
-    'remote_terminal' =>
-    array (
-    ),
-    'support' =>
     array (
     ),
     'system_admin' =>
     array (
     ),
-    'system_monitor' =>
-    array (
-    ),
-    'task_board' =>
-    array (
-      '20261029_assignments_discord.sql' => '098aeb3d6fa0b580b9ed5dbf6050cda26bdc70cf5cc9b48f66fecfbb60b3b885',
-    ),
     'team' =>
     array (
       '20260704_rich_public_profiles.sql' => '5fcd818a3275340d8ae5e8a528f207bc5f69c499c75e02df037fafc8a0afeaf4',
       '20261018_staff_roster.sql' => 'e23fe88aaafc81513e0a92711c43e9127a7d24c71e36c1a52b072841e8815810',
-    ),
-    'uptime' =>
-    array (
-      '20260710_heartbeat_monitors.sql' => '3c10431315ecb81f4e2c6cde731eb6ad5bcc2d35580ff8b50d8d3c74396dc2ea',
     ),
     'user_profile' =>
     array (
@@ -156,10 +78,6 @@ return array (
       '20260629_widget_uptime_type.sql' => '9b27ece582c90a5541717a05937a8b33e9e816a6742013b4cf50db4be501527d',
       '20260710_terminal_english_copy.sql' => 'c462a2a92fcf168aaec701aff3a90a42a5a09801b907925428dbdc42e5eb37de',
       '20260710_widget_definitions.sql' => '46240906ad20bd6fd176ecb912382340387aa1aa0017610f6ab9f6817e608848',
-    ),
-    'wikipedia' =>
-    array (
-      '20260831_authenticated_visibility.sql' => 'e07f145af28c9173c48d56b2f74d786a757b575dda397a47e9116eb90e793c1e',
     ),
   ),
 );
