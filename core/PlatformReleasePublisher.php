@@ -33,7 +33,10 @@ final class PlatformReleasePublisher
         $baseline = $currentVersion;
         try {
             $publishedVersion = $this->latestPublishedVersion();
-            if ($publishedVersion !== null && version_compare($publishedVersion, $baseline, '>')) {
+            if ($publishedVersion !== null) {
+                if (version_compare($baseline, $publishedVersion, '>')) {
+                    return $baseline;
+                }
                 $baseline = $publishedVersion;
             }
         } catch (\Throwable) {
@@ -47,6 +50,32 @@ final class PlatformReleasePublisher
     }
 
     /**
+     * Compare runtime paths against the tag of the last local publication.
+     * A missing tag or unreadable checkout leaves the result unknown.
+     */
+    public function hasRuntimeChangesSinceRelease(string $version): ?bool
+    {
+        if (!file_exists(rtrim($this->applicationRoot, '/') . '/.git')
+            || preg_match('/^\d+\.\d+\.\d+(?:-[a-z0-9.-]+)?$/iD', $version) !== 1) {
+            return null;
+        }
+        $tag = 'refs/tags/v' . $version;
+        $paths = ['core', 'modules', 'templates', 'bin', 'tools', 'config/config.php',
+            'config/modules.php', 'config/modules.base.php', 'index.php', '.htaccess', '.user.ini'];
+        try {
+            $changes = $this->runProcess([
+                'git', '-c', 'safe.directory=' . $this->applicationRoot, '--no-optional-locks', 'diff', '--name-only', '--no-ext-diff', $tag, '--', ...$paths,
+            ]);
+
+            return $changes !== '' || $this->runProcess([
+                'git', '-c', 'safe.directory=' . $this->applicationRoot, '--no-optional-locks', 'ls-files', '--others', '--exclude-standard', '--directory', '--', ...$paths,
+            ]) !== '';
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * @return list<string>
      */
     public function suggestedChangelog(): array
@@ -57,6 +86,8 @@ final class PlatformReleasePublisher
         try {
             $baseline = trim($this->runProcess([
                 'git',
+                '-c',
+                'safe.directory=' . $this->applicationRoot,
                 'log',
                 '-1',
                 '--format=%H',
@@ -66,6 +97,8 @@ final class PlatformReleasePublisher
             $range = $baseline !== '' ? $baseline . '..HEAD' : 'HEAD';
             $output = $this->runProcess([
                 'git',
+                '-c',
+                'safe.directory=' . $this->applicationRoot,
                 'log',
                 '--no-merges',
                 '--format=%s',
@@ -119,6 +152,12 @@ final class PlatformReleasePublisher
 
     public function remediationCommand(): string
     {
+        $groupId = filegroup($this->applicationRoot);
+        $group = $groupId !== false && function_exists('posix_getgrgid') ? posix_getgrgid($groupId) : false;
+        $groupName = $group['name'] ?? ($groupId === false ? 'www-data' : (string) $groupId);
+        $shellGroup = preg_match('/^[a-z0-9_-]+$/iD', $groupName) === 1
+            ? $groupName
+            : $this->shellQuote($groupName);
         $directories = array_map(
             fn (string $path): string => $this->shellQuote($this->relativePath($path)),
             $this->requiredWritableDirectories()
@@ -131,13 +170,13 @@ final class PlatformReleasePublisher
         $privateDirectories = array_values(array_diff($directories, [$releaseDirectory]));
         $fileCommands = $files === []
             ? ''
-            : "sudo chgrp www-data " . implode(' ', $files) . "\n"
+            : "sudo chgrp " . $shellGroup . " " . implode(' ', $files) . "\n"
                 . "sudo chmod 0664 " . implode(' ', $files) . "\n";
 
         return "cd " . $this->shellQuote($this->applicationRoot) . "\n"
-            . "sudo install -d -m 2775 -g www-data " . $releaseDirectory . "\n"
+            . "sudo install -d -m 2775 -g " . $shellGroup . " " . $releaseDirectory . "\n"
             . ($privateDirectories === [] ? ''
-                : "sudo install -d -m 2770 -g www-data " . implode(' ', $privateDirectories) . "\n")
+                : "sudo install -d -m 2770 -g " . $shellGroup . " " . implode(' ', $privateDirectories) . "\n")
             . $fileCommands;
     }
 
@@ -338,7 +377,7 @@ final class PlatformReleasePublisher
         }
     }
 
-    private function latestPublishedVersion(): ?string
+    public function latestPublishedVersion(): ?string
     {
         $catalogFile = rtrim($this->applicationRoot, '/') . '/releases/catalog.json';
         if (!is_file($catalogFile)) {

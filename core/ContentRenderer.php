@@ -9,15 +9,16 @@ final class ContentRenderer
     public const HTML = 'html';
     public const TEXT = 'text';
     public const MARKDOWN = 'markdown';
+    public const MARKDOWN_NO_HTML = 'markdown_no_html';
 
     public function render(string $content, string $format): string
     {
-        if ($format === self::TEXT) {
-            return '<p>' . nl2br(htmlspecialchars($content, ENT_QUOTES, 'UTF-8')) . '</p>';
-        }
-        return $this->normalizeFormat($format) === self::MARKDOWN
-            ? (new MarkdownRenderer())->render($content)
-            : (new RichTextSanitizer())->sanitize($content);
+        return match ($format) {
+            self::TEXT => '<p>' . nl2br(htmlspecialchars($content, ENT_QUOTES, 'UTF-8')) . '</p>',
+            self::MARKDOWN => (new MarkdownRenderer())->render($content),
+            self::MARKDOWN_NO_HTML => (new MarkdownRenderer(allowHtml: false))->render($content),
+            default => (new RichTextSanitizer())->sanitize($content),
+        };
     }
 
     public function prepareForStorage(string $content, string $format): string

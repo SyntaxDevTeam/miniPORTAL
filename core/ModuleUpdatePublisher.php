@@ -83,6 +83,57 @@ final class ModuleUpdatePublisher
         return $this->readCatalog();
     }
 
+    /**
+     * Compare eligible local modules with the last published catalog.
+     *
+     * @return list<array{name:string,local:string,published:?string,status:string}>
+     */
+    public function pendingPublications(): array
+    {
+        if ($this->modules === null) {
+            throw new RuntimeException('Nie można odczytać lokalnych modułów.');
+        }
+        $published = array_column($this->readCatalog(strict: true), null, 'id');
+        $pending = [];
+        $exporter = new ModulePackageExporter();
+        foreach ($this->modules->modules() as $module) {
+            if (!$this->isPublishable($module)) {
+                continue;
+            }
+            $manifest = $module['manifest'];
+            $previous = $published[$manifest->id] ?? null;
+            $version = $previous['version'] ?? null;
+            try {
+                $status = match (true) {
+                    $previous === null => 'new',
+                    version_compare($manifest->version, $version, '>') => 'new_version',
+                    version_compare($manifest->version, $version, '<') => 'older',
+                    !is_file(rtrim($this->repositoryPath, '/') . '/' . $previous['filename']) => 'missing_archive',
+                    !hash_equals($previous['source_checksum'], $exporter->sourceFingerprint($manifest)) => 'changed',
+                    default => null,
+                };
+            } catch (RuntimeException) {
+                $status = 'unverified';
+            }
+            if ($status !== null) {
+                $pending[] = ['name' => $manifest->name, 'local' => $manifest->version,
+                    'published' => $version, 'status' => $status];
+            }
+        }
+
+        return $pending;
+    }
+
+    private function isPublishable(array $module): bool
+    {
+        $manifest = $module['manifest'];
+
+        return $manifest instanceof ModuleManifest
+            && $module['error'] === null
+            && ($module['loadable'] ?? false) === true
+            && in_array($manifest->distributionAccess, ['public', 'licensed'], true);
+    }
+
     public function findByFilename(string $filename): ?array
     {
         if (basename($filename) !== $filename) {
@@ -130,15 +181,10 @@ final class ModuleUpdatePublisher
 
             $entries = [];
             foreach ($this->modules?->modules() ?? [] as $module) {
-                $manifest = $module['manifest'];
-                if (
-                    !$manifest instanceof ModuleManifest
-                    || $module['error'] !== null
-                    || ($module['loadable'] ?? false) !== true
-                    || !in_array($manifest->distributionAccess, ['public', 'licensed'], true)
-                ) {
+                if (!$this->isPublishable($module)) {
                     continue;
                 }
+                $manifest = $module['manifest'];
 
                 $sourceChecksum = $this->modules?->sourceFingerprint($manifest->id);
                 if (!is_string($sourceChecksum) || preg_match('/^[a-f0-9]{64}$/', $sourceChecksum) !== 1) {
@@ -213,7 +259,7 @@ final class ModuleUpdatePublisher
         }
     }
 
-    private function readCatalog(): array
+    private function readCatalog(bool $strict = false): array
     {
         $file = rtrim($this->repositoryPath, '/') . '/catalog.json';
         if (!is_file($file)) {
@@ -221,10 +267,16 @@ final class ModuleUpdatePublisher
         }
         try {
             $data = json_decode((string) file_get_contents($file), true, 32, JSON_THROW_ON_ERROR);
-        } catch (JsonException) {
+        } catch (JsonException $exception) {
+            if ($strict) {
+                throw new RuntimeException('Katalog paczek ma nieprawidłowy JSON.', 0, $exception);
+            }
             return [];
         }
         if (!is_array($data) || !is_array($data['modules'] ?? null)) {
+            if ($strict) {
+                throw new RuntimeException('Katalog paczek ma nieprawidłową strukturę.');
+            }
             return [];
         }
         $entries = [];
@@ -246,6 +298,9 @@ final class ModuleUpdatePublisher
                 || preg_match('/^[a-f0-9]{64}$/', (string) ($entry['source_checksum'] ?? '')) !== 1
                 || !in_array($entry['distribution_access'] ?? null, ['public', 'licensed', 'source_only'], true)
             ) {
+                if ($strict) {
+                    throw new RuntimeException('Katalog paczek zawiera nieprawidłowy wpis.');
+                }
                 return [];
             }
             $entries[] = $entry;

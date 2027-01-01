@@ -9,7 +9,9 @@ use PDO;
 use Exception;
 
 /**
- * [Description CrudApp]
+ * Database facade. Methods it does not define are passed to Medoo.
+ *
+ * @mixin Medoo
  */
 class CrudApp
 {

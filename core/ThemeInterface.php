@@ -243,6 +243,7 @@ interface ThemeInterface
      *     checked?: bool,
      *     rows?: int,
      *     help?: string,
+     *     width?: 'half',
      *     cards?: list<array{key: string, label: string, description: string, preview: string}>,
      *     format_name?: string,
      *     format_value?: string
@@ -370,6 +371,7 @@ interface ThemeInterface
         string $csrfToken,
         array $hiddenFields = [],
         array $sorts = [],
+        bool $offerUnverifiedVersion = false,
     ): void;
 
     /**
@@ -378,7 +380,7 @@ interface ThemeInterface
      *     items:list<array{
      *         label:string,filename:string,size:string,status?:string,id?:int,
      *         update_field?:string,update_value?:string,update_options?:array<string,string>,
-     *         update_required?:bool,force_update?:bool
+     *         update_required?:bool,force_update?:bool,allow_unverified_version?:bool
      *     }>
      * }> $groups
      */
@@ -409,6 +411,7 @@ interface ThemeInterface
      * @param list<array{
      *     selection_value?: scalar,
      *     cells: list<scalar|null>,
+     *     cell_tones?: array<int, string>,
      *     actions: list<array{
      *         label: string,
      *         variant?: string,

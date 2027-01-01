@@ -48,6 +48,11 @@ final class AuthService
             }
             $this->security->regenerateSession();
             unset($_SESSION[self::SESSION_ROLE_PREVIEW], $_SESSION[self::SESSION_ACTIVITY_TOUCHED_AT]);
+            // A remembered device does not confirm who is using it. It only keeps the time of the last confirmation.
+            IdentityConfirmation::forget();
+            if ($token['identity_confirmed_at'] > 0) {
+                IdentityConfirmation::mark($token['identity_confirmed_at']);
+            }
             $_SESSION[self::SESSION_USER_ID] = $user->id;
             $_SESSION[self::SESSION_VERSION] = $user->sessionVersion;
             $_SESSION[self::SESSION_REMEMBER_SELECTOR] = $token['selector'];
@@ -221,6 +226,7 @@ final class AuthService
         $_SESSION[self::SESSION_USER_ID] = $user->id;
         $_SESSION[self::SESSION_VERSION] = $user->sessionVersion;
         unset($_SESSION[self::SESSION_ACTIVITY_TOUCHED_AT]);
+        IdentityConfirmation::mark();
         $this->touchCurrentSession($user->id, true);
         $this->users->touchIdentity($user->id, $identity->provider, $identity->subject);
         if ($remember && $this->rememberLogin !== null) {
@@ -229,9 +235,47 @@ final class AuthService
             } catch (\Throwable $exception) {
                 error_log('miniPORTAL remember login issue failed: ' . $exception::class);
             }
+            $this->rememberConfirmation();
         }
 
         return $user;
+    }
+
+    /** Confirms the signed-in account with one of its own linked identities. */
+    public function confirmIdentity(ExternalIdentity $identity): bool
+    {
+        $user = $this->actualUser();
+        $owner = $this->users->findByIdentity($identity->provider, $identity->subject);
+        if ($user === null || $owner === null || $owner->id !== $user->id || !$user->isActive()) {
+            return false;
+        }
+        $this->rotateAuthenticatedSession($user->id);
+        IdentityConfirmation::mark();
+        $this->rememberConfirmation();
+
+        return true;
+    }
+
+    private function rememberConfirmation(): void
+    {
+        $selector = $_SESSION[self::SESSION_REMEMBER_SELECTOR] ?? null;
+        if ($this->rememberLogin === null || !is_string($selector)) {
+            return;
+        }
+        try {
+            $this->rememberLogin->confirmIdentity($selector, time());
+        } catch (\Throwable $exception) {
+            // The confirmation still works in this session.
+            error_log('miniPORTAL remember confirmation failed: ' . $exception::class);
+        }
+    }
+
+    /** True when a signed-in user must confirm the identity before this request may run. */
+    public function needsIdentityConfirmation(Request $request): bool
+    {
+        return IdentityConfirmation::requires($request)
+            && $this->actualUser() !== null
+            && !IdentityConfirmation::isValid($request);
     }
 
     public function linkIdentity(ExternalIdentity $identity): bool
@@ -296,6 +340,7 @@ final class AuthService
     {
         $this->forgetRememberedLogin();
         $this->forgetCurrentSession();
+        IdentityConfirmation::forget();
         unset(
             $_SESSION[self::SESSION_USER_ID],
             $_SESSION[self::SESSION_VERSION],

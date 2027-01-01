@@ -16,6 +16,7 @@ trait ApiReferenceTrait
         }
         $assets = '/templates/shared/assets/';
         echo '<link rel="stylesheet" href="' . $assets . 'vendor/swagger-ui/5.34.1/swagger-ui.css">';
+        echo '<link rel="stylesheet" href="' . $assets . 'css/documentation.css?v=' . filemtime(__DIR__ . '/../shared/assets/css/documentation.css') . '">';
         echo '<link rel="stylesheet" href="' . $assets . 'css/api-reference.css?v=' . filemtime(__DIR__ . '/../shared/assets/css/api-reference.css') . '">';
         require __DIR__ . '/views/api-reference.php';
         echo '<script defer src="' . $assets . 'vendor/swagger-ui/5.34.1/swagger-ui-bundle.js"></script>';

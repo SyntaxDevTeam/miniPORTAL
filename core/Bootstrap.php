@@ -55,6 +55,9 @@ final class Bootstrap
             self::themeSettings($database)
         );
         $config['app']['public_path'] = $request->path();
+        if (AdSenseSettings::client($config['app']) !== '') {
+            $security->allowAds($request->path());
+        }
         $themeName = (string) ($config['app']['theme'] ?? 'default');
         if (!isset($availableThemes[$themeName])) {
             $themeName = isset($availableThemes[$configuredTheme]) ? $configuredTheme : 'default';
@@ -207,6 +210,8 @@ final class Bootstrap
                     'public_faststats_error_tracking',
                     'public_faststats_session_replays',
                     'public_faststats_debug',
+                    AdSenseSettings::KEY,
+                    AdSenseSettings::WAIT_KEY,
                 ]]
             ) ?? [];
         } catch (Throwable) {
@@ -250,6 +255,8 @@ final class Bootstrap
                 'public_faststats_error_tracking',
                 'public_faststats_session_replays',
                 'public_faststats_debug',
+                AdSenseSettings::KEY,
+                AdSenseSettings::WAIT_KEY,
             ], true)) {
                 $settings[$key] = (string) ($row['setting_value'] ?? '');
             }

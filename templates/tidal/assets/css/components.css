@@ -1151,18 +1151,6 @@ body::before {position:fixed;inset:0;z-index:-2;pointer-events:none}
 .minecraft-file-editor {margin-bottom:0.75rem}
 
 .admin-option-gallery {display:grid;gap:1rem;margin-bottom:1.25rem}
-.database-context-tabs {display:flex;flex-wrap:wrap;align-items:center;gap:0.35rem;margin-bottom:1rem;padding:0.6rem}
-.database-context-tabs a {min-height:2.35rem;display:inline-flex;align-items:center;padding:0.45rem 0.7rem}
-.database-context-table {margin-right:0.35rem;padding:0.4rem 0.65rem}
-.database-tree {display:grid;gap:0.45rem;max-height:42rem;overflow:auto}
-.database-tree-table {overflow:hidden}
-.database-tree-table summary {display:flex;justify-content:space-between;gap:0.75rem;padding:0.7rem 0.8rem;cursor:pointer}
-.database-tree-table summary span {overflow-wrap:anywhere}
-.database-tree-table summary small {flex:0 0 auto}
-.database-tree-table nav {display:grid;grid-template-columns:repeat(auto-fit, minmax(5rem, 1fr));gap:0.3rem;padding:0.55rem}
-.database-tree-table nav a {padding:0.42rem 0.5rem}
-.database-history-sort {white-space:nowrap}
-.database-history-table code {display:block;min-width:12rem;max-width:34rem;overflow-wrap:anywhere;white-space:normal}
 .media-view-switch {display:flex;flex-wrap:wrap;justify-content:flex-end;gap:0.5rem;margin-bottom:1rem}
 .media-thumbnail-grid {display:grid;grid-template-columns:repeat(auto-fill, minmax(11rem, 15rem));justify-content:start;gap:1rem}
 .media-thumbnail-card {display:flex;width:100%;min-width:0;max-width:15rem;flex-direction:column;overflow:hidden}

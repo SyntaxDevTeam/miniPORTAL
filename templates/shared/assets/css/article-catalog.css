@@ -198,3 +198,162 @@
         transform: none;
     }
 }
+
+/* Category accents: modules store a closed token, the palette lives here. */
+.article-catalog-card {
+    --article-accent: var(--wk-accent);
+    overflow: hidden;
+}
+
+.article-catalog [data-accent="blue"],
+.article-catalog[data-accent="blue"] { --article-accent: #4f8cff; }
+.article-catalog [data-accent="violet"],
+.article-catalog[data-accent="violet"] { --article-accent: #9b7bff; }
+.article-catalog [data-accent="teal"],
+.article-catalog[data-accent="teal"] { --article-accent: #2ec4c4; }
+.article-catalog [data-accent="green"],
+.article-catalog[data-accent="green"] { --article-accent: #3ccf7e; }
+.article-catalog [data-accent="amber"],
+.article-catalog[data-accent="amber"] { --article-accent: #e8b030; }
+.article-catalog [data-accent="orange"],
+.article-catalog[data-accent="orange"] { --article-accent: #f08a3c; }
+.article-catalog [data-accent="rose"],
+.article-catalog[data-accent="rose"] { --article-accent: #ee6a9a; }
+.article-catalog [data-accent="slate"],
+.article-catalog[data-accent="slate"] { --article-accent: #94a3b8; }
+
+.article-catalog-card[data-accent]::before {
+    position: absolute;
+    inset: 0 0 auto;
+    height: 3px;
+    background: var(--article-accent);
+    content: "";
+}
+
+.article-catalog .article-catalog-card[data-accent]:is(:hover, :focus-within) {
+    border-color: color-mix(in srgb, var(--article-accent) 65%, var(--wk-line));
+}
+
+/* Mixing with the theme text keeps labels readable on light and dark themes. */
+.article-catalog-card[data-accent] .article-catalog-meta a,
+.article-catalog-card[data-accent] .wiki-card-cta {
+    color: color-mix(in srgb, var(--article-accent) 72%, var(--wk-text));
+}
+
+.article-catalog-icon {
+    flex: none;
+    width: 20px;
+    height: 20px;
+    border-radius: 5px;
+    object-fit: contain;
+}
+
+/* Series: one card per course in the catalogue and a course contents page. */
+.article-catalog-badge {
+    align-self: flex-start;
+    margin-block-start: .7rem;
+    border: 1px solid color-mix(in srgb, var(--article-accent, var(--wk-accent)) 35%, transparent);
+    border-radius: 6px;
+    padding: .1rem .5rem;
+    background: color-mix(in srgb, var(--article-accent, var(--wk-accent)) 10%, transparent);
+    color: color-mix(in srgb, var(--article-accent, var(--wk-accent)) 72%, var(--wk-text));
+    font-size: .75rem;
+    font-weight: 600;
+}
+
+.article-catalog-list .article-catalog-badge + h3 {
+    margin-block-start: .55rem;
+}
+
+.article-catalog a.article-catalog-series-link,
+.article-catalog-latest a {
+    position: relative;
+    z-index: 1;
+}
+
+.article-catalog a.article-catalog-series-link:hover,
+.article-catalog-latest a:hover {
+    text-decoration: underline;
+}
+
+.article-catalog-list .wiki-project-card p.article-catalog-latest {
+    display: block;
+    margin-block-end: .75rem;
+    color: var(--wk-muted);
+    font-size: .8rem;
+    -webkit-line-clamp: unset;
+}
+
+.article-catalog-latest a {
+    color: var(--wk-text);
+}
+
+/* Course cards read as a stack of lessons. */
+.article-catalog-list > li.is-course {
+    box-shadow: 0 6px 0 -3px color-mix(in srgb, var(--article-accent) 22%, var(--wk-panel)), var(--mp-shadow, none);
+}
+
+.article-series-trail {
+    display: flex;
+    flex-wrap: wrap;
+    gap: .4rem;
+    margin-block-end: 1.25rem;
+    color: var(--wk-muted);
+    font-size: .8rem;
+}
+
+.article-series-trail a:hover {
+    color: var(--wk-text);
+}
+
+.article-series-hero {
+    margin-block-end: 2rem;
+}
+
+.article-series-hero[data-accent]::before {
+    height: 4px;
+}
+
+.article-series-eyebrow {
+    display: flex;
+    align-items: center;
+    gap: .55rem;
+    color: color-mix(in srgb, var(--article-accent) 72%, var(--wk-text));
+}
+
+.article-series-hero > p {
+    white-space: pre-line;
+}
+
+.article-series-list {
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+
+.article-series-list .wiki-chapter-number {
+    color: color-mix(in srgb, var(--article-accent, var(--wk-accent)) 72%, var(--wk-text));
+}
+
+.article-series-lesson {
+    min-width: 0;
+}
+
+.article-series-lesson h3 {
+    overflow-wrap: anywhere;
+}
+
+.article-series-lesson p {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    overflow: hidden;
+    white-space: pre-line;
+}
+
+.article-series-lesson time {
+    display: block;
+    margin-block-start: .35rem;
+    color: var(--wk-muted);
+    font: 11px ui-monospace, monospace;
+}

@@ -11,6 +11,8 @@ final readonly class Category
         public string $name,
         public string $slug,
         public ?int $parentId = null,
+        public string $accent = '',
+        public string $iconUrl = '',
     ) {
     }
 }

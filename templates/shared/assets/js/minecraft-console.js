@@ -1003,14 +1003,16 @@
       if (searchPanel instanceof HTMLElement && !searchPanel.hidden) refreshSearch(true);
     };
 
-    const canUseCodeMirror = editor.dataset.editorLanguage === "yaml"
+    const editorLanguage = editor.dataset.editorLanguage;
+    const canUseCodeMirror = (editorLanguage === "yaml" || editorLanguage === "toml")
       && !editor.readOnly
       && viewport instanceof HTMLElement
-      && typeof window.CodeMirror?.fromTextArea === "function";
+      && typeof window.CodeMirror?.fromTextArea === "function"
+      && typeof window.CodeMirror.modes?.[editorLanguage] === "function";
 
     if (canUseCodeMirror) {
       codeMirrorEditor = window.CodeMirror.fromTextArea(editor, {
-        mode: "yaml",
+        mode: editorLanguage,
         lineNumbers: true,
         lineWrapping: false,
         indentUnit: 4,

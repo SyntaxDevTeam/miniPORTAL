@@ -6,35 +6,58 @@ namespace SyntaxDevTeam\Cms\Modules\CoreAuth;
 
 use Closure;
 use RuntimeException;
+use SyntaxDevTeam\Cms\Core\RateLimiter;
 
 final class OAuthAttemptLimiter
 {
     private const SESSION_KEY = '_miniportal_oauth_attempts';
+
+    /** One address may serve a household or a school, so it gets a few times the limit of one session. */
+    private const int ADDRESS_FACTOR = 4;
 
     public function __construct(
         private readonly int $windowSeconds = 600,
         private readonly int $startLimit = 10,
         private readonly int $callbackLimit = 20,
         private readonly ?Closure $clock = null,
+        private readonly ?RateLimiter $addresses = null,
     ) {
         if ($this->windowSeconds < 60 || $this->startLimit < 1 || $this->callbackLimit < 1) {
             throw new RuntimeException('Konfiguracja limitera OAuth jest nieprawidłowa.');
         }
     }
 
-    public function allowStart(string $provider): bool
+    public function allowStart(string $provider, string $clientIp = ''): bool
     {
-        return $this->allow('start:' . $provider, $this->startLimit);
+        return $this->allow('start:' . $provider, $this->startLimit)
+            && $this->allowAddress('oauth-start', $clientIp, $this->startLimit);
     }
 
-    public function allowCallback(string $provider): bool
+    public function allowCallback(string $provider, string $clientIp = ''): bool
     {
-        return $this->allow('callback:' . $provider, $this->callbackLimit);
+        return $this->allow('callback:' . $provider, $this->callbackLimit)
+            && $this->allowAddress('oauth-callback', $clientIp, $this->callbackLimit);
     }
 
     public function retryAfter(): int
     {
         return $this->windowSeconds;
+    }
+
+    /** The session counter disappears with the cookie; this one does not. */
+    private function allowAddress(string $scope, string $clientIp, int $limit): bool
+    {
+        if ($this->addresses === null || $clientIp === '') {
+            return true;
+        }
+
+        return !$this->addresses->hit(
+            $scope,
+            $clientIp,
+            $limit * self::ADDRESS_FACTOR,
+            $this->windowSeconds,
+            true
+        )['limited'];
     }
 
     private function allow(string $bucket, int $limit): bool

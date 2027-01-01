@@ -4,9 +4,31 @@ declare(strict_types=1);
 
 namespace SyntaxDevTeam\Cms\Templates\Shared;
 
-/** Shared, accessible editor for public module navigation in all admin themes. */
+/** Shared presentation for the public navigation and dashboard widget editors. */
 trait PublicNavigationEditorTrait
 {
+    private bool $settingsListStylesLoaded = false;
+
+    /** @param list<array{id:string,type:string,label:string,description:string,enabled:bool}> $widgets */
+    public function render_admin_dashboard_widget_settings(array $widgets, bool $community, string $csrfToken): void
+    {
+        $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
+        $this->renderSettingsListStyles();
+        require __DIR__ . '/views/dashboard-widget-settings.php';
+        $version = (int) filemtime(dirname(__DIR__) . '/shared/assets/js/admin-dashboard-widgets.js');
+        echo '<script src="/templates/shared/assets/js/admin-dashboard-widgets.js?v=' . $version . '" defer></script>';
+    }
+
+    private function renderSettingsListStyles(): void
+    {
+        if ($this->settingsListStylesLoaded) {
+            return;
+        }
+        $this->settingsListStylesLoaded = true;
+        $version = (int) filemtime(dirname(__DIR__) . '/shared/assets/css/admin-public-navigation.css');
+        echo '<link rel="stylesheet" href="/templates/shared/assets/css/admin-public-navigation.css?v=' . $version . '">';
+    }
+
     /**
      * @param list<array{
      *     id:string,field_key:string,label:string,default_label:string,href:string,
@@ -23,13 +45,12 @@ trait PublicNavigationEditorTrait
 
         $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
         $assetRoot = dirname(__DIR__) . '/shared/assets/';
-        $cssVersion = (int) filemtime($assetRoot . 'css/admin-public-navigation.css');
         $jsVersion = (int) filemtime($assetRoot . 'js/admin-public-navigation.js');
         $total = count($items);
         $mainCount = count(array_filter($items, static fn (array $item): bool => $item['show_main']));
         $footerCount = count(array_filter($items, static fn (array $item): bool => $item['show_footer']));
 
-        echo '<link rel="stylesheet" href="/templates/shared/assets/css/admin-public-navigation.css?v=' . $cssVersion . '">';
+        $this->renderSettingsListStyles();
         echo '<div class="admin-public-nav" data-public-nav-editor>';
         echo '<div class="admin-public-nav__summary"><span><strong>Edytuj linki modułów</strong>';
         echo '<small>' . $total . ' linków · menu: ' . $mainCount . ' · stopka: ' . $footerCount . '</small></span>';

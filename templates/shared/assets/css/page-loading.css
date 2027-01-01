@@ -68,3 +68,30 @@ html.is-page-loading body {
     }
 }
 
+
+/* Public menu on narrower desktops: search becomes an icon, so the links stay in one line and on the screen. */
+@media (min-width: 992px) and (max-width: 1399.98px) {
+  .navbar .navbar-nav .nav-link[href$="/search"] {
+    font-size: 0;
+  }
+
+  .navbar .navbar-nav .nav-link[href$="/search"]::before {
+    display: block;
+    width: 1.15rem;
+    height: 1.5rem;
+    content: "";
+    background: currentColor;
+    -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+    mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round'%3E%3Ccircle cx='10.5' cy='10.5' r='6.5'/%3E%3Cpath d='m15.5 15.5 5 5'/%3E%3C/svg%3E") center / contain no-repeat;
+  }
+}
+
+@media (min-width: 992px) and (max-width: 1199.98px) {
+  .navbar .navbar-nav .nav-link:not([href$="/search"]) {
+    font-size: 0.875rem;
+  }
+
+  .navbar .navbar-nav .nav-link {
+    padding-inline: 0.25rem;
+  }
+}

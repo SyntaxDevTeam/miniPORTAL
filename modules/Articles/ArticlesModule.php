@@ -20,6 +20,7 @@ use SyntaxDevTeam\Cms\Core\Router;
 use SyntaxDevTeam\Cms\Core\Security;
 use SyntaxDevTeam\Cms\Core\SeoIndex;
 use SyntaxDevTeam\Cms\Core\SeoProviderInterface;
+use SyntaxDevTeam\Cms\Core\PublicAnalyticsThemeInterface;
 use SyntaxDevTeam\Cms\Core\ThemeInterface;
 use SyntaxDevTeam\Cms\Core\TemplateCacheInterface;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AdminAccessGate;
@@ -31,7 +32,25 @@ use SyntaxDevTeam\Cms\Modules\MediaLibrary\MediaAssetRepository;
 
 final class ArticlesModule implements ModuleInterface, PublicNavigationProviderInterface, SeoProviderInterface, HookProviderInterface
 {
+    private const SUMMARY_LIMIT = 1000;
+    private const SERIES_DESCRIPTION_LIMIT = 1000;
+    private const SERIES_POSITION_LIMIT = 65535;
+    private const SCHEMA_UPDATE_MESSAGE = 'Serie, kolory i ikony kategorii wymagają aktualizacji modułu Artykuły do wersji 1.10.0 w menedżerze modułów.';
     private const LANGUAGES = ['pl' => 'Polski', 'en' => 'English', 'und' => 'Unspecified'];
+    /** Path segments of /articles that a category slug may not take: routes and language codes. */
+    private const RESERVED_CATEGORY_SLUGS = ['series', 'code-runner', 'page', 'pl', 'en', 'und'];
+    private const RESERVED_SLUG_MESSAGE = 'Ten slug jest zarezerwowany w adresach katalogu artykułów (series, code-runner, page, pl, en, und). Wybierz inny.';
+    /** Closed palette: the module stores a token and every theme maps it to colors. */
+    public const ACCENTS = [
+        'blue' => 'Niebieski',
+        'violet' => 'Fioletowy',
+        'teal' => 'Turkusowy',
+        'green' => 'Zielony',
+        'amber' => 'Bursztynowy',
+        'orange' => 'Pomarańczowy',
+        'rose' => 'Różowy',
+        'slate' => 'Grafitowy',
+    ];
     private const STATUSES = [
         'draft' => 'Szkic',
         'published' => 'Opublikowany',
@@ -41,6 +60,8 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
     private const BULK_ACTIONS = [
         'category' => ['Zmień kategorię', 'articles.edit'],
         'language' => ['Zmień język', 'articles.edit'],
+        'series' => ['Dodaj do serii', 'articles.edit'],
+        'series_remove' => ['Usuń z serii', 'articles.edit'],
         'publish' => ['Opublikuj', 'articles.publish'],
         'hide' => ['Ukryj', 'articles.publish'],
         'archive' => ['Archiwizuj', 'articles.publish'],
@@ -70,7 +91,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
 
     public function version(): string
     {
-        return '1.7.3';
+        return '1.11.0';
     }
 
     public function dependencies(): array
@@ -102,6 +123,11 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
     {
         $router->get('/articles/code-runner', fn (Request $request) => $this->renderCodeRunner($request));
         $router->get('/articles', fn (Request $request) => $this->renderPublicList($request));
+        $router->get('/articles/series/{slug}', fn (Request $request) => $this->renderPublicSeries($request->routeString('slug')));
+        // Friendly catalogue filters: /articles/{category}/{lang}/page/{n}, every part optional.
+        foreach (['/{first}', '/{first}/{second}', '/{first}/{second}/{third}', '/{first}/{second}/{third}/{fourth}'] as $pattern) {
+            $router->get('/articles' . $pattern, fn (Request $request) => $this->renderPublicFilterPath($request));
+        }
         $router->get('/article', fn (Request $request) => $this->renderPublicArticle($request));
         $router->post('/article/{slug}/statistics', fn (Request $request) => $this->trackBrowserEvent($request));
         $router->get('/article/{slug}/pdf', fn (Request $request) => $this->downloadPdf($request));
@@ -156,6 +182,41 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             'articles.edit',
             fn () => $this->createCategory($request)
         ));
+        $router->get('/admin/articles/series', fn (Request $request) => $this->guard(
+            $request,
+            'articles.edit',
+            fn () => $this->renderSeriesList()
+        ));
+        $router->post('/admin/articles/series/create', fn (Request $request) => $this->guard(
+            $request,
+            'articles.edit',
+            fn () => $this->saveSeries($request, null)
+        ));
+        $router->get('/admin/articles/series/edit', fn (Request $request) => $this->guard(
+            $request,
+            'articles.edit',
+            fn () => $this->renderSeriesEdit($request->queryInt('id') ?? 0)
+        ));
+        $router->post('/admin/articles/series/edit', fn (Request $request) => $this->guard(
+            $request,
+            'articles.edit',
+            fn () => $this->saveSeries($request, $request->postInt('id') ?? 0)
+        ));
+        $router->post('/admin/articles/series/delete', fn (Request $request) => $this->guard(
+            $request,
+            'articles.delete',
+            fn () => $this->deleteSeries($request)
+        ));
+        $router->get('/admin/articles/categories/edit', fn (Request $request) => $this->guard(
+            $request,
+            'articles.edit',
+            fn () => $this->renderCategoryEdit($request->queryInt('id') ?? 0)
+        ));
+        $router->post('/admin/articles/categories/edit', fn (Request $request) => $this->guard(
+            $request,
+            'articles.edit',
+            fn () => $this->updateCategory($request)
+        ));
         $router->post('/admin/articles/categories/delete', fn (Request $request) => $this->guard(
             $request,
             'articles.delete',
@@ -165,6 +226,13 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
 
     public function registerHooks(HookRegistry $hooks): void
     {
+        $hooks->addFilter(\SyntaxDevTeam\Cms\Core\PublicSearch::HOOK, function (array $groups, \SyntaxDevTeam\Cms\Core\PublicSearch $search): array {
+            $groups[] = $search->group($search->label('Artykuły', 'Articles'), array_map(static fn (array $article): array => [
+                'href' => '/article/' . rawurlencode((string) $article['slug']),
+            ] + $article, $this->articles->searchCandidates($search)));
+
+            return $groups;
+        });
         $hooks->addAction('articles.public.attachment_downloaded', fn (int $article) => $this->track('downloads', $article, $this->auth->actualUser()));
     }
 
@@ -213,6 +281,28 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             'weekly',
             'CollectionPage'
         );
+        foreach ($this->articles->categories(public: true) as $category) {
+            $seo->add(
+                $this->catalogHref(['category' => $category->slug]),
+                $category->name . ' - Articles',
+                'Browse published ' . $category->name . ' articles, tutorials and courses.',
+                $articles[0]['updated_at'] ?? null,
+                0.6,
+                'weekly',
+                'CollectionPage'
+            );
+        }
+        foreach ($this->articles->seriesSeoEntries() as $series) {
+            $seo->add(
+                $this->seriesHref($series['slug']),
+                $series['title'],
+                $series['description'] !== '' ? $series['description'] : 'Lessons of the ' . $series['title'] . ' course.',
+                $articles[0]['updated_at'] ?? null,
+                0.7,
+                'weekly',
+                'CollectionPage'
+            );
+        }
         foreach ($articles as $article) {
             $seo->add(
                 $this->articleHref($article['slug']),
@@ -226,27 +316,109 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         }
     }
 
-    private function renderPublicList(Request $request): void
+    private function renderPublicFilterPath(Request $request): void
+    {
+        $filters = $this->catalogPathFilters($request->path());
+        if ($filters === null) {
+            http_response_code(404);
+            $this->theme->render_page_not_found('Articles not found', 'This topic does not exist or has no published articles yet.');
+            return;
+        }
+
+        $this->renderPublicList($request, $filters);
+    }
+
+    /**
+     * Reads /articles/{category}/{lang}/page/{n}; every part is optional, but the order is fixed.
+     *
+     * @return array{category: string, lang: string, page: int}|null
+     */
+    private function catalogPathFilters(string $path): ?array
+    {
+        $segments = array_values(array_filter(explode('/', strtolower($path)), static fn (string $part): bool => $part !== ''));
+        if (array_shift($segments) !== 'articles') {
+            return null;
+        }
+        $page = 1;
+        $count = count($segments);
+        if ($count >= 2 && $segments[$count - 2] === 'page') {
+            if (preg_match('/^[1-9][0-9]{0,5}$/D', $segments[$count - 1]) !== 1) {
+                return null;
+            }
+            $page = (int) $segments[$count - 1];
+            $segments = array_slice($segments, 0, -2);
+        }
+        $language = '';
+        if ($segments !== [] && isset(self::LANGUAGES[$segments[count($segments) - 1]])) {
+            $language = (string) array_pop($segments);
+        }
+        if (count($segments) > 1) {
+            return null;
+        }
+        $category = (string) ($segments[0] ?? '');
+        if ($category !== '' && (
+            $category !== $this->normalizeSlug(rawurldecode($category))
+            || in_array($category, self::RESERVED_CATEGORY_SLUGS, true)
+            || !in_array($category, array_map(static fn (Category $entry): string => $entry->slug, $this->articles->categories(public: true)), true)
+        )) {
+            return null;
+        }
+
+        return ['category' => $category, 'lang' => $language, 'page' => $page];
+    }
+
+    /**
+     * @param array{category: string, lang: string, page: int} $pathFilters
+     */
+    private function renderPublicList(Request $request, array $pathFilters = ['category' => '', 'lang' => '', 'page' => 1]): void
     {
         $query = mb_substr(mb_scrub($request->queryString('q'), 'UTF-8'), 0, 120, 'UTF-8');
-        $category = substr($this->normalizeSlug($request->queryString('category')), 0, 191);
-        $language = strtolower($request->queryString('lang'));
+        // Old links and the filter forms send ?category=&lang=&page=; they are redirected to the path form.
+        $legacy = false;
+        foreach (['category', 'lang', 'page'] as $key) {
+            if ($request->queryString($key, "\0") !== "\0") {
+                $legacy = true;
+            }
+        }
+        $category = $request->queryString('category', "\0");
+        $category = $category === "\0" ? $pathFilters['category'] : substr($this->normalizeSlug($category), 0, 191);
+        $language = strtolower($request->queryString('lang', $pathFilters['lang']));
         $language = isset(self::LANGUAGES[$language]) ? $language : '';
-        $page = max(1, $request->queryInt('page', 1) ?? 1);
+        $page = max(1, $request->queryInt('page', $pathFilters['page']) ?? 1);
+        $filters = array_filter(['q' => $query, 'category' => $category, 'lang' => $language], static fn (string $value): bool => $value !== '');
+        $target = $this->catalogHref($filters, $page);
+        if ($legacy || $request->path() !== (string) parse_url($target, PHP_URL_PATH)) {
+            http_response_code(301);
+            header('Location: ' . $target, true, 301);
+            echo '<!DOCTYPE html><title>Moved</title><a href="' . htmlspecialchars($target, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($target, ENT_QUOTES, 'UTF-8') . '</a>';
+            return;
+        }
         $filtered = $query !== '' || $category !== '' || $language !== '';
 
         $render = fn (): string => $this->capture(
             fn () => $this->renderCatalog($query, $category, $language, $page, $filtered)
         );
         echo !$filtered && $page === 1
-            ? $this->cachedPublic('articles:catalog:v3', $render, ['articles', 'articles:index', 'theme'])
+            ? $this->cachedPublic('articles:catalog:v4', $render, ['articles', 'articles:index', 'theme'])
             : $render();
     }
 
     private function renderCatalog(string $query, string $category, string $language, int $page, bool $filtered): void
     {
-        $result = $this->articles->searchPublished($query, $category, $language, $page);
+        $grouped = $query === '';
+        $result = $this->articles->searchPublished($query, $category, $language, $page, $grouped);
         $page = $result['page'];
+        $seriesIds = array_values(array_filter(array_map(
+            static fn (array $row): int => (int) ($row['series_id'] ?? 0),
+            $result['items']
+        )));
+        $seriesById = [];
+        if ($seriesIds !== []) {
+            foreach ($this->articles->seriesList() as $entry) {
+                $seriesById[$entry->id] = $entry;
+            }
+        }
+        $lessons = $this->articles->publishedLessons($seriesIds);
         $filters = array_filter(['q' => $query, 'category' => $category, 'lang' => $language], static fn (string $value): bool => $value !== '');
         $categories = [];
         foreach ($this->articles->categories(public: true) as $entry) {
@@ -255,6 +427,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         $categoryHref = fn (string $slug): string => $this->catalogHref(array_replace($filters, ['category' => $slug]));
         $tree = [];
         $categoryLabel = '';
+        $categoryName = '';
         foreach ($categories as $entry) {
             if ($entry->parentId === null) {
                 $tree[$entry->id] = [
@@ -275,6 +448,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
                 ];
             }
             if ($entry->slug === $category) {
+                $categoryName = $entry->name;
                 $categoryLabel = $parent === null ? $entry->name : $parent->name . ' / ' . $entry->name;
             }
         }
@@ -306,26 +480,65 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
                     'href' => $categoryHref($itemCategory->slug),
                 ];
             }
-            $items[] = [
+            $item = [
+                'kind' => 'article',
                 'title' => $row['title'],
                 'href' => $this->articleHref($row['slug']),
                 'categories' => $links,
+                ...$this->categoryStyle($entry, $parent),
                 'language' => $row['language'],
                 'date' => substr($row['published_at'] ?? '', 0, 10),
                 'summary' => $row['summary'],
             ];
+            $series = $seriesById[(int) ($row['series_id'] ?? 0)] ?? null;
+            $courseLessons = $series !== null ? ($lessons[$series->id] ?? []) : [];
+            if ($series !== null && $courseLessons !== []) {
+                $lesson = [
+                    'title' => $row['title'],
+                    'href' => $item['href'],
+                    'position' => (int) $row['series_position'],
+                ];
+                $item['series'] = [
+                    'title' => $series->title,
+                    'href' => $this->seriesHref($series->slug),
+                    'count' => count($courseLessons),
+                    'lesson' => $lesson,
+                ];
+                if ($grouped) {
+                    $item = array_replace($item, [
+                        'kind' => 'series',
+                        'title' => $series->title,
+                        'href' => $this->seriesHref($series->slug),
+                        'summary' => $series->description !== '' ? $series->description : $row['summary'],
+                        'start' => $this->articleHref($courseLessons[0]['slug']),
+                    ]);
+                }
+            }
+            $items[] = $item;
         }
 
-        $canonical = $this->catalogHref([], $page);
-        $title = $page > 1 ? 'Articles - Page ' . $page : 'Articles';
-        $description = 'Browse published articles, tutorials and project updates.';
+        $canonical = $this->catalogHref(array_diff_key($filters, ['q' => true]), $page);
+        $heading = implode(' · ', array_filter([
+            $categoryLabel !== '' ? str_replace(' / ', ' · ', $categoryLabel) : '',
+            self::LANGUAGES[$language] ?? '',
+        ]));
+        $title = ($heading !== '' ? $heading . ' - ' : '') . 'Articles' . ($page > 1 ? ' - Page ' . $page : '');
+        $description = $categoryLabel !== ''
+            ? 'Browse published ' . $categoryName . ' articles, tutorials and courses.'
+            : 'Browse published articles, tutorials and project updates.';
+        // Topic and language pages are real landing pages; only search results stay out of the index.
+        $indexable = $query === '' && $result['total'] > 0;
         $catalogTheme = $this->theme instanceof ArticleThemeInterface ? $this->theme : null;
         $previous = $page > 1 ? $this->catalogHref($filters, $page - 1) : null;
         $next = $page < $result['pages'] ? $this->catalogHref($filters, $page + 1) : null;
+        if ($this->theme instanceof PublicAnalyticsThemeInterface) {
+            $this->theme->set_public_analytics(true);
+        }
         if ($catalogTheme !== null) {
-            $catalogTheme->start_article_page($title, $description, ['path' => $canonical, 'language' => 'en'], !$filtered);
+            $catalogTheme->start_article_page($title, $description, ['path' => $canonical, 'language' => 'en'], $indexable);
             $first = ($page - 1) * ArticleRepository::PAGE_SIZE + 1;
             $catalogTheme->render_article_catalog([
+                'grouped' => $grouped,
                 'query' => $query,
                 'category' => $category,
                 'language' => $language,
@@ -350,7 +563,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
                 'next' => $next,
             ]);
         } else {
-            $this->theme->start_page($title, $description, !$filtered);
+            $this->theme->start_page($title, $description, $indexable);
             $this->theme->start_header('Articles', $description);
             $this->theme->end_header();
             $this->theme->start_section();
@@ -368,13 +581,140 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         $this->theme->end_page();
     }
 
-    private function catalogHref(array $filters, int $page = 1): string
+    private function renderPublicSeries(string $slug): void
     {
-        if ($page > 1) {
-            $filters['page'] = $page;
+        $series = preg_match('/\A[a-z0-9-]{1,191}\z/', $slug) ? $this->articles->findSeriesBySlug($slug) : null;
+        $lessons = $series !== null ? ($this->articles->publishedLessons([$series->id])[$series->id] ?? []) : [];
+        if ($series === null || $lessons === []) {
+            http_response_code(404);
+            $this->theme->render_page_not_found('Course not found', 'This course does not exist or has no published lessons yet.');
+            return;
         }
 
-        return '/articles' . ($filters === [] ? '' : '?' . http_build_query($filters, '', '&', PHP_QUERY_RFC3986));
+        echo $this->cachedPublic(
+            'article-series:v1:' . $series->slug,
+            fn (): string => $this->capture(fn () => $this->renderSeries($series, $lessons)),
+            ['articles', 'articles:index', 'theme']
+        );
+    }
+
+    /** @param non-empty-list<array<string, mixed>> $lessons */
+    private function renderSeries(ArticleSeries $series, array $lessons): void
+    {
+        $categories = [];
+        foreach ($this->articles->categories(public: true) as $entry) {
+            $categories[$entry->id] = $entry;
+        }
+        $entry = $categories[$lessons[0]['category_id']] ?? null;
+        $parent = $categories[$entry?->parentId] ?? null;
+        $links = [];
+        foreach (array_filter([$parent, $entry]) as $itemCategory) {
+            $links[] = ['name' => $itemCategory->name, 'href' => $this->catalogHref(['category' => $itemCategory->slug])];
+        }
+        $languages = array_unique(array_column($lessons, 'language'));
+        $language = count($languages) === 1 ? (string) $languages[0] : 'und';
+        $path = $this->seriesHref($series->slug);
+        $description = $series->description !== '' ? $series->description : 'Lessons of the ' . $series->title . ' course.';
+        $items = array_map(fn (array $lesson): array => [
+            'position' => $lesson['series_position'],
+            'title' => $lesson['title'],
+            'href' => $this->articleHref($lesson['slug']),
+            'summary' => $lesson['summary'],
+            'language' => $lesson['language'],
+            'date' => substr((string) ($lesson['published_at'] ?? ''), 0, 10),
+        ], $lessons);
+        if ($this->theme instanceof PublicAnalyticsThemeInterface) {
+            $this->theme->set_public_analytics(true);
+        }
+
+        if ($this->theme instanceof ArticleThemeInterface) {
+            $this->theme->start_article_page($series->title, $description, ['path' => $path, 'language' => $language]);
+            $this->theme->render_article_series([
+                'title' => $series->title,
+                'description' => $series->description,
+                'language' => $language,
+                'categories' => $links,
+                ...$this->categoryStyle($entry, $parent),
+                'lessons' => $items,
+                'count' => count($items),
+                'start' => $items[0]['href'],
+                'back' => '/articles',
+            ]);
+        } else {
+            $this->theme->start_page($series->title, $description);
+            $this->theme->start_header($series->title, $description, 'Course');
+            $this->theme->end_header();
+            $this->theme->start_section();
+            foreach ($items as $item) {
+                $this->theme->render_button($item['position'] . '. ' . $item['title'], $item['href'], 'outline-light');
+            }
+            $this->theme->render_button('Back to articles', '/articles', 'outline-light');
+            $this->theme->end_section();
+        }
+        $canonical = rtrim($this->publicUrl, '/') . $path;
+        $this->theme->render_structured_data([
+            '@type' => 'CreativeWorkSeries',
+            'name' => $series->title,
+            'description' => $description,
+            'url' => $canonical,
+            'hasPart' => array_map(fn (array $item): array => [
+                '@type' => 'Article',
+                'headline' => $item['title'],
+                'position' => $item['position'],
+                'url' => rtrim($this->publicUrl, '/') . $item['href'],
+            ], $items),
+            ...($language !== 'und' ? ['inLanguage' => $language] : []),
+        ]);
+        $this->theme->end_page();
+    }
+
+    private function seriesHref(string $slug): string
+    {
+        return '/articles/series/' . rawurlencode($slug);
+    }
+
+    /**
+     * @return array{series: ArticleSeries, lessons: non-empty-list<array<string, mixed>>, index: int}|null
+     */
+    private function seriesContext(Article $article): ?array
+    {
+        if ($article->seriesId === null) {
+            return null;
+        }
+        $series = $this->articles->findSeries($article->seriesId);
+        $lessons = $series !== null ? ($this->articles->publishedLessons([$series->id])[$series->id] ?? []) : [];
+        $index = array_search($article->id, array_column($lessons, 'id'), true);
+
+        return $series !== null && $index !== false ? compact('series', 'lessons', 'index') : null;
+    }
+
+    /** @return array{accent: string, icon: string} Subcategories inherit what they leave empty. */
+    private function categoryStyle(?Category $category, ?Category $parent): array
+    {
+        $accent = $category?->accent ?: ($parent?->accent ?? '');
+
+        return [
+            'accent' => isset(self::ACCENTS[$accent]) ? $accent : '',
+            'icon' => $category?->iconUrl ?: ($parent?->iconUrl ?? ''),
+        ];
+    }
+
+    /**
+     * @param array{q?: string, category?: string, lang?: string} $filters
+     */
+    private function catalogHref(array $filters, int $page = 1): string
+    {
+        $path = '/articles';
+        foreach (['category', 'lang'] as $key) {
+            if (($filters[$key] ?? '') !== '') {
+                $path .= '/' . rawurlencode($filters[$key]);
+            }
+        }
+        if ($page > 1) {
+            $path .= '/page/' . $page;
+        }
+
+        return $path . (($filters['q'] ?? '') !== '' ? '?' . http_build_query(['q' => $filters['q']], '', '&', PHP_QUERY_RFC3986) : '');
     }
 
     private function renderPublicArticle(Request $request): void
@@ -396,7 +736,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         }
 
         echo $this->cachedPublic(
-            'article:seo-v1:' . $article->slug,
+            'article:seo-v4:' . $article->slug,
             fn (): string => $this->capture(fn () => $this->renderArticle($article)),
             ['articles', 'article:' . $article->slug, 'article-category:' . $article->categoryName, 'theme']
         );
@@ -420,8 +760,14 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             $this->theme->start_page($seoTitle, $description);
         }
 
+        $course = $this->seriesContext($article);
         $lead = $article->categoryName . ' | Published: ' . substr($published, 0, 10);
         $eyebrow = 'Article / ' . $article->categoryName;
+        if ($course !== null) {
+            $lead = $course['series']->title . ' | Lesson ' . ($course['index'] + 1) . ' of ' . count($course['lessons'])
+                . ' | Published: ' . substr($published, 0, 10);
+            $eyebrow = 'Course / ' . $course['series']->title;
+        }
         if ($this->theme instanceof \SyntaxDevTeam\Cms\Core\DocumentHeaderThemeInterface) {
             $this->theme->render_document_header([
                 'title' => $article->title,
@@ -430,6 +776,8 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
                 'path' => $path,
                 'download_url' => $path . '/pdf',
                 'track_statistics' => true,
+                'speech_language' => $article->language,
+                'narration_url' => $this->hooks?->applyFilters('articles.public.narration_url', null, $article->id),
             ]);
         } else {
             $this->theme->start_header($article->title, $lead, $eyebrow);
@@ -446,6 +794,9 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         $this->hooks?->doAction('articles.public.attachments', $article->id);
         $this->theme->render_button('Back to articles', '/articles', 'outline-light');
         $this->theme->end_card();
+        if ($course !== null) {
+            $this->theme->render_content_navigation($this->lessonNavigation($course));
+        }
 
         $canonical = rtrim($this->publicUrl, '/') . $path;
         $this->theme->render_structured_data([
@@ -458,9 +809,48 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             'url' => $canonical,
             'mainEntityOfPage' => ['@type' => 'WebPage', '@id' => $canonical],
             ...($article->language !== 'und' ? ['inLanguage' => $article->language] : []),
+            ...($course !== null ? [
+                'position' => $course['index'] + 1,
+                'isPartOf' => [
+                    '@type' => 'CreativeWorkSeries',
+                    'name' => $course['series']->title,
+                    'url' => rtrim($this->publicUrl, '/') . $this->seriesHref($course['series']->slug),
+                ],
+            ] : []),
         ]);
         $this->theme->end_section();
         $this->theme->end_page();
+    }
+
+    /** @param array{series: ArticleSeries, lessons: non-empty-list<array<string, mixed>>, index: int} $course */
+    private function lessonNavigation(array $course): array
+    {
+        ['series' => $series, 'lessons' => $lessons, 'index' => $index] = $course;
+        $previous = $lessons[$index - 1] ?? null;
+        $next = $lessons[$index + 1] ?? null;
+
+        return [
+            [
+                'label' => 'Previous lesson',
+                'title' => $previous['title'] ?? 'This is the first lesson',
+                'href' => $previous !== null ? $this->articleHref($previous['slug']) : '',
+                'direction' => 'previous',
+                'disabled' => $previous === null,
+            ],
+            [
+                'label' => 'Course contents',
+                'title' => $series->title,
+                'description' => 'Lesson ' . ($index + 1) . ' of ' . count($lessons),
+                'href' => $this->seriesHref($series->slug),
+            ],
+            [
+                'label' => 'Next lesson',
+                'title' => $next['title'] ?? 'This is the last lesson',
+                'href' => $next !== null ? $this->articleHref($next['slug']) : '',
+                'direction' => 'next',
+                'disabled' => $next === null,
+            ],
+        ];
     }
 
     private function renderCodeRunner(Request $request): void
@@ -517,6 +907,13 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             $filters['page'] ?? 1,
         );
         $categories = $this->categoryLabels($this->articles->categories());
+        $seriesTitles = [];
+        foreach ($this->articles->seriesList() as $series) {
+            $seriesTitles[$series->id] = $series->title;
+        }
+        $seriesCell = static fn (Article $article): string => $article->seriesId !== null
+            ? ($seriesTitles[$article->seriesId] ?? '?') . ' #' . $article->seriesPosition
+            : '—';
         $ids = array_map(static fn (Article $article): int => $article->id, $articles);
         try {
             $statistics = $ids === [] ? [] : $this->articles->statistics($ids);
@@ -556,6 +953,11 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
                 'index.php?route=/admin/articles/categories',
                 'outline-light'
             );
+            $this->theme->render_button(
+                'Serie i kursy',
+                'index.php?route=/admin/articles/series',
+                'outline-light'
+            );
         }
         $this->theme->render_button(
             'Zobacz publiczne artykuły',
@@ -578,14 +980,16 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         if ($articles === []) {
             $this->theme->render_alert('Brak artykułów spełniających wybrane kryteria.', 'info');
         } else {
+            $this->theme->render_text('Tabela pokazuje lokalne liczniki. Żądania pobrania obejmują PDF i załączniki, także z bezpośredniego linku. Raport odsłon i zachowań odwiedzających jest dostępny w FastStats po włączeniu integracji.');
             $this->theme->render_admin_action_table(
-                ['Tytuł', 'Kategoria', 'Slug', 'Status', 'Aktualizacja', 'Odsłony', 'Udostępnienia', 'Pobrania'],
+                ['Tytuł', 'Kategoria', 'Seria', 'Slug', 'Status', 'Aktualizacja', 'Odsłony', 'Udostępnienia', 'Żądania pobrania'],
                 array_map(
                     static fn (Article $article): array => [
                         'selection_value' => $article->id,
                         'cells' => [
                             $article->title,
                             $categories[$article->categoryId] ?? $article->categoryName,
+                            $seriesCell($article),
                             $article->slug,
                             self::STATUSES[$article->status] ?? 'Nieustawiony',
                             $article->updatedAt,
@@ -698,12 +1102,13 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         }
 
         $target = match ($operation) {
-            'category' => $request->postInt('target'),
+            'category', 'series' => $request->postInt('target'),
             'language' => $request->postString('target'),
             default => null,
         };
         $error = match ($operation) {
             'category' => $this->articles->categoryExists($target ?? 0) ? '' : 'Wybierz istniejącą kategorię.',
+            'series' => $this->articles->seriesExists($target ?? 0) ? '' : 'Wybierz istniejącą serię.',
             'language' => isset(self::LANGUAGES[$target]) ? '' : 'Wybierz dostępny język.',
             default => '',
         };
@@ -792,14 +1197,24 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             ['type' => 'hidden', 'name' => 'confirmed', 'value' => '1'],
             ...array_map(static fn (array $row): array => ['type' => 'hidden', 'name' => 'ids[]', 'value' => (string) $row['id']], $selection),
         ];
-        if (in_array($operation, ['category', 'language'], true)) {
-            $options = $operation === 'category'
-                ? $this->categoryLabels($this->articles->categories())
-                : array_replace(self::LANGUAGES, ['und' => 'Nieustawiony']);
+        if (in_array($operation, ['category', 'language', 'series'], true)) {
+            $options = match ($operation) {
+                'category' => $this->categoryLabels($this->articles->categories()),
+                'series' => $this->seriesOptions(),
+                default => array_replace(self::LANGUAGES, ['und' => 'Nieustawiony']),
+            };
             $fields[] = [
-                'name' => 'target', 'label' => $operation === 'category' ? 'Kategoria docelowa' : 'Język',
+                'name' => 'target',
+                'label' => match ($operation) {
+                    'category' => 'Kategoria docelowa',
+                    'series' => 'Seria docelowa',
+                    default => 'Język',
+                },
                 'type' => 'select', 'value' => '', 'required' => true, 'options' => ['' => 'Wybierz'] + $options,
             ];
+        }
+        if ($operation === 'series') {
+            $this->theme->render_alert('Artykuły zostaną dopisane na końcu serii w kolejności daty publikacji. Kolejność zmienisz w edycji artykułu.', 'info');
         }
         $this->theme->render_form(
             $this->adminListHref($filters, '/admin/articles/bulk'),
@@ -812,7 +1227,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         $this->endAdminPage();
     }
 
-    private function renderCategories(string $message = '', string $variant = 'info'): void
+    private function renderCategories(string $message = '', string $variant = 'info', ?Request $submitted = null): void
     {
         $user = $this->auth->user();
 
@@ -831,38 +1246,59 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         $this->startAdminPage(
             $user,
             'Kategorie artykułów',
-            'Wybierz kategorię nadrzędną, aby dodać podkategorię.'
+            'Wybierz kategorię nadrzędną, aby dodać podkategorię. Kolor i ikona wyróżniają artykuły w publicznym katalogu.'
         );
 
         if ($message !== '') {
             $this->theme->render_alert($message, $variant);
         }
 
+        if (!$this->articles->categoryStylesAvailable()) {
+            $this->theme->render_alert(self::SCHEMA_UPDATE_MESSAGE, 'warning');
+        }
+        $value = static fn (string $name): string => $submitted?->postString($name) ?? '';
         $this->theme->start_admin_panel('Nowa kategoria');
         $this->theme->render_form(
             'index.php?route=/admin/articles/categories/create',
             [
-                ['name' => 'name', 'label' => 'Nazwa kategorii'],
-                ['name' => 'slug', 'label' => 'Slug (opcjonalnie)'],
-                ['name' => 'parent_id', 'label' => 'Kategoria nadrzędna', 'type' => 'select', 'value' => '', 'options' => $parents],
+                ['name' => 'name', 'label' => 'Nazwa kategorii', 'value' => $value('name')],
+                ['name' => 'slug', 'label' => 'Slug (opcjonalnie)', 'value' => $value('slug')],
+                ['name' => 'parent_id', 'label' => 'Kategoria nadrzędna', 'type' => 'select', 'value' => $value('parent_id'), 'options' => $parents],
+                ...$this->categoryStyleFields($value('accent'), $value('icon_url'), null),
             ],
             'Dodaj kategorię',
             $this->security->csrfToken()
         );
         $this->theme->end_admin_panel();
 
+        $byId = [];
+        foreach ($categories as $category) {
+            $byId[$category->id] = $category;
+        }
         $this->theme->start_admin_panel('Kategorie', count($categories) . ' rekordów');
         $this->theme->render_admin_action_table(
-            ['Nazwa', 'Slug'],
+            ['Nazwa', 'Slug', 'Kolor', 'Ikona'],
             array_map(
-                static fn (Category $category): array => [
-                    'cells' => [$labels[$category->id], $category->slug],
-                    'actions' => [[
-                        'label' => 'Usuń',
-                        'action' => 'index.php?route=/admin/articles/categories/delete',
-                        'fields' => ['id' => $category->id],
-                        'variant' => 'outline-danger',
-                    ]],
+                fn (Category $category): array => [
+                    'cells' => [
+                        $labels[$category->id],
+                        $category->slug,
+                        $this->accentLabel($category, $byId),
+                        $this->iconLabel($category, $byId),
+                    ],
+                    'actions' => [
+                        [
+                            'label' => 'Edytuj',
+                            'href' => 'index.php?route=/admin/articles/categories/edit&id=' . $category->id,
+                            'variant' => 'outline-light',
+                        ],
+                        [
+                            'label' => 'Usuń',
+                            'action' => 'index.php?route=/admin/articles/categories/delete',
+                            'fields' => ['id' => $category->id],
+                            'variant' => 'outline-danger',
+                        ],
+                    ],
                 ],
                 $categories
             ),
@@ -870,6 +1306,115 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         );
         $this->theme->end_admin_panel();
         $this->endAdminPage();
+    }
+
+    private function renderCategoryEdit(int $id, string $message = '', ?Request $submitted = null): void
+    {
+        $user = $this->auth->user();
+        $category = $this->articles->findCategory($id);
+        if ($user === null) {
+            return;
+        }
+        if ($category === null) {
+            http_response_code(404);
+            $this->renderCategories('Nie znaleziono kategorii.', 'warning');
+            return;
+        }
+
+        $value = static fn (string $name, string $default): string => $submitted?->postString($name, $default) ?? $default;
+        $parent = $category->parentId !== null ? $this->articles->findCategory($category->parentId) : null;
+        $this->startAdminPage($user, 'Edytuj kategorię', 'Nazwa, adres oraz kolor i ikona widoczne w publicznym katalogu.');
+        if ($message !== '') {
+            $this->theme->render_alert($message, 'danger');
+        }
+        $this->theme->start_admin_panel($category->name, $parent !== null ? 'Podkategoria: ' . $parent->name : 'Kategoria główna');
+        $this->theme->render_form(
+            'index.php?route=/admin/articles/categories/edit',
+            [
+                ['name' => 'id', 'label' => 'ID', 'type' => 'hidden', 'value' => (string) $category->id],
+                ['name' => 'name', 'label' => 'Nazwa kategorii', 'value' => $value('name', $category->name)],
+                ['name' => 'slug', 'label' => 'Slug', 'value' => $value('slug', $category->slug), 'help' => 'Slug tworzy adres tematu w katalogu, np. /articles/kotlin. Jego zmiana zmienia ten adres.'],
+                ...$this->categoryStyleFields($value('accent', $category->accent), $value('icon_url', $category->iconUrl), $parent, $category->iconUrl),
+            ],
+            'Zapisz kategorię',
+            $this->security->csrfToken()
+        );
+        $this->theme->render_button('Wróć do kategorii', 'index.php?route=/admin/articles/categories', 'outline-light');
+        $this->theme->end_admin_panel();
+        $this->endAdminPage();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function categoryStyleFields(string $accent, string $iconUrl, ?Category $parent, string $storedIcon = ''): array
+    {
+        $inherit = $parent !== null
+            ? 'Dziedzicz z „' . $parent->name . '”'
+            : 'Domyślny kolor motywu';
+        $icons = $this->mediaAssets instanceof MediaAssetRepository
+            ? ['' => $parent !== null ? 'Dziedzicz ikonę kategorii nadrzędnej' : 'Bez ikony'] + $this->mediaAssets->options()
+            : ['' => 'Bez ikony (Biblioteka grafik niedostępna)'];
+        if ($storedIcon !== '' && !isset($icons[$storedIcon])) {
+            $icons[$storedIcon] = 'Obecna ikona: ' . basename($storedIcon);
+        }
+
+        return [
+            [
+                'name' => 'accent',
+                'label' => 'Kolor kategorii',
+                'type' => 'select',
+                'value' => $accent,
+                'options' => ['' => $inherit] + self::ACCENTS,
+                'help' => 'Kolor pochodzi z palety motywu, dzięki czemu zachowuje czytelność w jasnych i ciemnych szablonach.',
+            ],
+            [
+                'name' => 'icon_url',
+                'label' => 'Ikona z Biblioteki grafik',
+                'type' => 'select',
+                'value' => $iconUrl,
+                'options' => $icons,
+                'help' => 'Najlepiej kwadratowe logo technologii (SVG lub PNG). Wyświetlamy ją obok nazwy kategorii.',
+            ],
+        ];
+    }
+
+    /** @param array<int, Category> $byId */
+    private function accentLabel(Category $category, array $byId): string
+    {
+        if ($category->accent !== '') {
+            return self::ACCENTS[$category->accent] ?? 'Nieznany';
+        }
+        $parent = $byId[$category->parentId] ?? null;
+
+        return $parent !== null && $parent->accent !== ''
+            ? (self::ACCENTS[$parent->accent] ?? 'Nieznany') . ' (dziedziczony)'
+            : 'Domyślny';
+    }
+
+    /** @param array<int, Category> $byId */
+    private function iconLabel(Category $category, array $byId): string
+    {
+        if ($category->iconUrl !== '') {
+            return basename($category->iconUrl);
+        }
+        $parent = $byId[$category->parentId] ?? null;
+
+        return $parent !== null && $parent->iconUrl !== '' ? basename($parent->iconUrl) . ' (dziedziczona)' : '—';
+    }
+
+    /** @return array{string, string, string} accent, icon and error */
+    private function validatedCategoryStyle(Request $request, string $storedIcon = ''): array
+    {
+        $accent = $request->postString('accent');
+        $icon = trim($request->postString('icon_url'));
+        $error = match (true) {
+            $accent !== '' && !isset(self::ACCENTS[$accent]) => 'Wybierz kolor z dostępnej palety.',
+            $icon !== '' && $icon !== $storedIcon && !$this->mediaAssets?->findByPublicPath($icon) instanceof MediaAsset
+                => 'Wybierz ikonę z Biblioteki grafik.',
+            $icon !== '' && !\SyntaxDevTeam\Cms\Core\PublicImageUrl::valid($icon) => 'Adres ikony jest nieprawidłowy.',
+            default => '',
+        };
+
+        return [$accent, $icon, $error];
     }
 
     /** @param list<Category> $categories */
@@ -888,6 +1433,218 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         asort($labels, SORT_NATURAL | SORT_FLAG_CASE);
 
         return $labels;
+    }
+
+    /** @return array<int, string> */
+    private function seriesOptions(): array
+    {
+        $options = [];
+        foreach ($this->articles->seriesList() as $series) {
+            $options[$series->id] = $series->title;
+        }
+
+        return $options;
+    }
+
+    private function renderSeriesList(string $message = '', string $variant = 'info', ?Request $submitted = null): void
+    {
+        $user = $this->auth->user();
+        if ($user === null) {
+            return;
+        }
+
+        $series = $this->articles->seriesList();
+        $this->startAdminPage($user, 'Serie i kursy', 'Łącz lekcje w kursy: katalog pokaże jedną kartę kursu, a lekcje otrzymają nawigację.');
+        if ($message !== '') {
+            $this->theme->render_alert($message, $variant);
+        }
+        if (!$this->articles->seriesAvailable()) {
+            $this->theme->render_alert(self::SCHEMA_UPDATE_MESSAGE, 'warning');
+            $this->endAdminPage();
+            return;
+        }
+        $this->theme->start_admin_panel('Nowa seria');
+        $this->theme->render_form(
+            'index.php?route=/admin/articles/series/create',
+            $this->seriesFields($submitted, null),
+            'Dodaj serię',
+            $this->security->csrfToken()
+        );
+        $this->theme->end_admin_panel();
+
+        $this->theme->start_admin_panel('Serie', count($series) . ' rekordów');
+        if ($series === []) {
+            $this->theme->render_alert('Nie ma jeszcze serii. Po utworzeniu przypisz do niej artykuły w edycji albo operacją zbiorczą „Dodaj do serii”.', 'info');
+        } else {
+            $this->theme->render_admin_action_table(
+                ['Tytuł', 'Slug', 'Lekcje', 'Opublikowane'],
+                array_map(fn (ArticleSeries $entry): array => [
+                    'cells' => [$entry->title, $entry->slug, (string) $entry->lessons, (string) $entry->publishedLessons],
+                    'actions' => array_values(array_filter([
+                        ['label' => 'Edytuj', 'href' => 'index.php?route=/admin/articles/series/edit&id=' . $entry->id, 'variant' => 'outline-light'],
+                        $entry->publishedLessons > 0
+                            ? ['label' => 'Podgląd', 'href' => $this->seriesHref($entry->slug), 'variant' => 'outline-light']
+                            : null,
+                        [
+                            'label' => 'Usuń',
+                            'action' => 'index.php?route=/admin/articles/series/delete',
+                            'fields' => ['id' => $entry->id],
+                            'variant' => 'outline-danger',
+                            'confirm' => 'Usunąć serię? Możliwe tylko, gdy nie zawiera artykułów.',
+                        ],
+                    ])),
+                ], $series),
+                $this->security->csrfToken()
+            );
+        }
+        $this->theme->end_admin_panel();
+        $this->endAdminPage();
+    }
+
+    private function renderSeriesEdit(int $id, string $message = '', ?Request $submitted = null): void
+    {
+        $user = $this->auth->user();
+        if ($user === null) {
+            return;
+        }
+        $series = $this->articles->findSeries($id);
+        if ($series === null) {
+            http_response_code(404);
+            $this->renderSeriesList('Nie znaleziono serii.', 'warning');
+            return;
+        }
+
+        $this->startAdminPage($user, 'Edytuj serię', 'Tytuł, adres i opis kursu oraz kolejność jego lekcji.');
+        if ($message !== '') {
+            $this->theme->render_alert($message, 'danger');
+        }
+        $this->theme->start_admin_panel($series->title, 'ID ' . $series->id);
+        $this->theme->render_form(
+            'index.php?route=/admin/articles/series/edit',
+            $this->seriesFields($submitted, $series),
+            'Zapisz serię',
+            $this->security->csrfToken()
+        );
+        $this->theme->end_admin_panel();
+
+        $lessons = $this->articles->seriesLessons($series->id);
+        $this->theme->start_admin_panel('Lekcje', count($lessons) . ' artykułów');
+        if ($lessons === []) {
+            $this->theme->render_alert('Seria nie ma lekcji. Wybierz ją w edycji artykułu albo użyj operacji zbiorczej „Dodaj do serii”.', 'info');
+        } else {
+            $this->theme->render_text('Kolejność ustalasz polem „Numer lekcji w serii” w edycji artykułu. Publicznie widoczne są tylko opublikowane lekcje.');
+            $this->theme->render_admin_action_table(
+                ['Nr', 'Tytuł', 'Status'],
+                array_map(static fn (array $lesson): array => [
+                    'cells' => [(string) $lesson['series_position'], $lesson['title'], self::STATUSES[$lesson['status']] ?? 'Nieustawiony'],
+                    'actions' => [[
+                        'label' => 'Edytuj artykuł',
+                        'href' => 'index.php?route=/admin/articles/edit&id=' . $lesson['id'],
+                        'variant' => 'outline-light',
+                    ]],
+                ], $lessons),
+                $this->security->csrfToken()
+            );
+        }
+        $this->theme->render_button('Wróć do serii', 'index.php?route=/admin/articles/series', 'outline-light');
+        $this->theme->end_admin_panel();
+        $this->endAdminPage();
+    }
+
+    /** @return list<array<string, mixed>> */
+    private function seriesFields(?Request $submitted, ?ArticleSeries $series): array
+    {
+        $value = static fn (string $name, string $default): string => $submitted?->postString($name, $default) ?? $default;
+
+        return [
+            ...($series !== null ? [['name' => 'id', 'label' => 'ID', 'type' => 'hidden', 'value' => (string) $series->id]] : []),
+            ['name' => 'title', 'label' => 'Tytuł kursu', 'value' => $value('title', $series?->title ?? ''), 'maxlength' => 180, 'help' => 'Np. „Kotlin – Praktyczne pluginy Spigot (Poziom IV)”.'],
+            ['name' => 'slug', 'label' => 'Slug (opcjonalnie)', 'value' => $value('slug', $series?->slug ?? ''), 'help' => 'Adres publiczny: /articles/series/slug.'],
+            [
+                'name' => 'description',
+                'label' => 'Opis kursu (maks. ' . self::SERIES_DESCRIPTION_LIMIT . ' znaków)',
+                'type' => 'textarea',
+                'rows' => 3,
+                'value' => $value('description', $series?->description ?? ''),
+                'help' => 'Pokazywany na karcie kursu w katalogu i na stronie kursu.',
+            ],
+        ];
+    }
+
+    private function saveSeries(Request $request, ?int $id): void
+    {
+        $event = $id === null ? 'article_series_create' : 'article_series_update';
+        if (!$this->validCsrf($request, $event)) {
+            return;
+        }
+        if (!$this->articles->seriesAvailable()) {
+            http_response_code(409);
+            $this->renderSeriesList();
+            return;
+        }
+        if ($id !== null && $this->articles->findSeries($id) === null) {
+            http_response_code(404);
+            $this->renderSeriesList('Nie znaleziono serii do edycji.', 'warning');
+            return;
+        }
+
+        $title = $this->metadataText($request->postString('title'));
+        $slug = $this->normalizeSlug($request->postString('slug') ?: $title);
+        $description = trim(str_replace(["\r\n", "\r"], "\n", mb_scrub($request->postString('description'), 'UTF-8')));
+        $error = match (true) {
+            $title === '' || mb_strlen($title, 'UTF-8') > 180 => 'Tytuł serii jest wymagany i może mieć maksymalnie 180 znaków.',
+            $slug === '' || strlen($slug) > 191 => 'Slug serii jest nieprawidłowy.',
+            $this->articles->seriesSlugExists($slug, $id) => 'Seria z takim slugiem już istnieje.',
+            mb_strlen($description, 'UTF-8') > self::SERIES_DESCRIPTION_LIMIT => 'Opis serii może mieć maksymalnie ' . self::SERIES_DESCRIPTION_LIMIT . ' znaków.',
+            default => '',
+        };
+        if ($error === '') {
+            try {
+                $id === null
+                    ? $this->articles->createSeries($title, $slug, $description)
+                    : $this->articles->updateSeries($id, $title, $slug, $description);
+            } catch (PDOException $exception) {
+                if ((string) $exception->getCode() !== '23000') {
+                    throw $exception;
+                }
+                $error = 'Seria z takim slugiem już istnieje.';
+            }
+        }
+        if ($error !== '') {
+            http_response_code(422);
+            $id === null
+                ? $this->renderSeriesList($error, 'danger', $request)
+                : $this->renderSeriesEdit($id, $error, $request);
+            return;
+        }
+
+        $this->invalidateArticleCache();
+        $this->audit->record($request, $event, 'success', $id !== null ? 'series=' . $id : null, $this->auth->user()?->id);
+        header('Location: index.php?route=/admin/articles/series', true, 303);
+    }
+
+    private function deleteSeries(Request $request): void
+    {
+        if (!$this->validCsrf($request, 'article_series_delete')) {
+            return;
+        }
+
+        try {
+            $deleted = $this->articles->deleteSeries($request->postInt('id') ?? 0);
+        } catch (PDOException $exception) {
+            if ((string) $exception->getCode() !== '23000') {
+                throw $exception;
+            }
+            $deleted = false;
+        }
+        if ($deleted) {
+            $this->invalidateArticleCache();
+        }
+        $this->audit->record($request, 'article_series_delete', $deleted ? 'success' : 'in_use_or_missing', null, $this->auth->user()?->id);
+        $this->renderSeriesList(
+            $deleted ? 'Seria została usunięta.' : 'Nie można usunąć serii, która nie istnieje albo zawiera artykuły.',
+            $deleted ? 'success' : 'warning'
+        );
     }
 
     private function renderEdit(Request $request): void
@@ -965,11 +1722,28 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
                     'value' => $value('language', $article?->language ?? 'und'),
                     'options' => array_replace(self::LANGUAGES, ['und' => 'Nieustawiony']),
                 ],
+                [
+                    'name' => 'series_id',
+                    'label' => 'Seria / kurs',
+                    'type' => 'select',
+                    'value' => $value('series_id', (string) ($article?->seriesId ?? '')),
+                    'options' => ['' => 'Brak (samodzielny artykuł)'] + $this->seriesOptions(),
+                    'help' => 'Lekcje serii są w katalogu prezentowane jako jeden kurs z nawigacją między lekcjami.',
+                ],
+                [
+                    'name' => 'series_position',
+                    'label' => 'Numer lekcji w serii',
+                    'type' => 'number',
+                    'min' => 1,
+                    'max' => self::SERIES_POSITION_LIMIT,
+                    'value' => $value('series_position', (string) ($article?->seriesPosition ?? '')),
+                    'help' => 'Pozostaw puste, aby dopisać lekcję na końcu serii.',
+                ],
                 ['name' => 'title', 'label' => 'Tytuł', 'value' => $value('title', $article?->title ?? '')],
                 ['name' => 'slug', 'label' => 'Slug (opcjonalnie)', 'value' => $value('slug', $article?->slug ?? '')],
                 [
                     'name' => 'summary',
-                    'label' => 'Zajawka',
+                    'label' => 'Zajawka (maks. ' . self::SUMMARY_LIMIT . ' znaków)',
                     'type' => 'textarea',
                     'rows' => 3,
                     'value' => $value('summary', $article?->summary ?? ''),
@@ -1005,6 +1779,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
                     'value' => $value('content', $article?->content ?? ''),
                     'format_name' => 'content_format',
                     'format_value' => $value('content_format', $article?->contentFormat ?? 'html'),
+                    'file_import' => true,
                     'code_examples' => true,
                     'help' => 'Przykład Python dodaje edytowalny blok z przyciskiem Uruchom. W Markdown użyj bloku python-run. Kod działa lokalnie w przeglądarce; zmiany czytelnika nie zmieniają artykułu.',
                 ],
@@ -1030,16 +1805,25 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         }
 
         $user = $this->auth->user();
-        $id = $this->articles->create(
-            $categoryId,
-            $title,
-            $slug,
-            $summary,
-            $content,
-            $contentFormat,
-            $user?->id ?? 0,
-            ...$metadata
-        );
+        try {
+            $id = $this->articles->create(
+                $categoryId,
+                $title,
+                $slug,
+                $summary,
+                $content,
+                $contentFormat,
+                $user?->id ?? 0,
+                ...$metadata
+            );
+        } catch (PDOException $exception) {
+            if ((string) $exception->getCode() !== '23000') {
+                throw $exception;
+            }
+            http_response_code(409);
+            $this->renderForm(null, 'Slug albo numer lekcji w serii został właśnie zajęty. Sprawdź dane i zapisz ponownie.', 'warning', $request);
+            return;
+        }
         $this->invalidateArticleCache($slug);
         $this->audit->record($request, 'article_create', 'success', null, $user?->id);
         header(
@@ -1070,7 +1854,16 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             return;
         }
 
-        $this->articles->update($id, $categoryId, $title, $slug, $summary, $content, $contentFormat, ...$metadata);
+        try {
+            $this->articles->update($id, $categoryId, $title, $slug, $summary, $content, $contentFormat, ...$metadata);
+        } catch (PDOException $exception) {
+            if ((string) $exception->getCode() !== '23000') {
+                throw $exception;
+            }
+            http_response_code(409);
+            $this->renderForm($article, 'Slug albo numer lekcji w serii został właśnie zajęty. Sprawdź dane i zapisz ponownie.', 'warning', $request);
+            return;
+        }
         $this->invalidateArticleCache($article->slug, $slug);
         $userId = $this->auth->user()?->id;
         $this->audit->record($request, 'article_update', 'success', null, $userId);
@@ -1159,17 +1952,26 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             return;
         }
 
-        if ($name === '' || strlen($name) > 120 || $slug === '' || strlen($slug) > 191) {
-            $this->renderCategories('Nazwa lub slug kategorii są nieprawidłowe.', 'danger');
+        if ($name === '' || mb_strlen($name, 'UTF-8') > 120 || $slug === '' || strlen($slug) > 191) {
+            $this->renderCategories('Nazwa lub slug kategorii są nieprawidłowe.', 'danger', $request);
+            return;
+        }
+        if (in_array($slug, self::RESERVED_CATEGORY_SLUGS, true)) {
+            $this->renderCategories(self::RESERVED_SLUG_MESSAGE, 'danger', $request);
             return;
         }
         if ($this->articles->categorySlugExists($slug) || $this->articles->categoryNameExists($name)) {
-            $this->renderCategories('Kategoria z taką nazwą albo slugiem już istnieje.', 'warning');
+            $this->renderCategories('Kategoria z taką nazwą albo slugiem już istnieje.', 'warning', $request);
+            return;
+        }
+        [$accent, $icon, $error] = $this->validatedCategoryStyle($request);
+        if ($error !== '') {
+            $this->renderCategories($error, 'danger', $request);
             return;
         }
 
         try {
-            $this->articles->createCategory($name, $slug, $parentId);
+            $this->articles->createCategory($name, $slug, $parentId, $accent, $icon);
         } catch (PDOException $error) {
             if ((string) $error->getCode() !== '23000') {
                 throw $error;
@@ -1185,6 +1987,49 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             null,
             $this->auth->user()?->id
         );
+        header('Location: index.php?route=/admin/articles/categories', true, 303);
+    }
+
+    private function updateCategory(Request $request): void
+    {
+        if (!$this->validCsrf($request, 'article_category_update')) {
+            return;
+        }
+
+        $id = $request->postInt('id') ?? 0;
+        $category = $this->articles->findCategory($id);
+        if ($category === null) {
+            http_response_code(404);
+            $this->renderCategories('Nie znaleziono kategorii do edycji.', 'warning');
+            return;
+        }
+        $name = trim($request->postString('name'));
+        $slug = $this->normalizeSlug($request->postString('slug') ?: $name);
+        [$accent, $icon, $error] = $this->validatedCategoryStyle($request, $category->iconUrl);
+        $error = match (true) {
+            $name === '' || mb_strlen($name, 'UTF-8') > 120 || $slug === '' || strlen($slug) > 191 => 'Nazwa lub slug kategorii są nieprawidłowe.',
+            in_array($slug, self::RESERVED_CATEGORY_SLUGS, true) && $slug !== $category->slug => self::RESERVED_SLUG_MESSAGE,
+            $this->articles->categorySlugExists($slug, $id) || $this->articles->categoryNameExists($name, $id) => 'Kategoria z taką nazwą albo slugiem już istnieje.',
+            default => $error,
+        };
+        if ($error !== '') {
+            http_response_code(422);
+            $this->renderCategoryEdit($id, $error, $request);
+            return;
+        }
+
+        try {
+            $this->articles->updateCategory($id, $name, $slug, $accent, $icon);
+        } catch (PDOException $exception) {
+            if ((string) $exception->getCode() !== '23000') {
+                throw $exception;
+            }
+            http_response_code(409);
+            $this->renderCategoryEdit($id, 'Nazwa lub slug są już używane.', $request);
+            return;
+        }
+        $this->invalidateArticleCache();
+        $this->audit->record($request, 'article_category_update', 'success', 'category=' . $id, $this->auth->user()?->id);
         header('Location: index.php?route=/admin/articles/categories', true, 303);
     }
 
@@ -1219,14 +2064,14 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
     }
 
     /**
-     * @return array{int, string, string, string, string, string, array{language: string, seoTitle: string, seoDescription: string}, string}
+     * @return array{int, string, string, string, string, string, array{language: string, seoTitle: string, seoDescription: string, seriesId: ?int, seriesPosition: ?int}, string}
      */
     private function validatedInput(Request $request, ?Article $article = null): array
     {
         $categoryId = $request->postInt('category_id') ?? 0;
         $title = $request->postString('title');
         $slug = $this->normalizeSlug($request->postString('slug') ?: $title);
-        $summary = $request->postString('summary');
+        $summary = str_replace(["\r\n", "\r"], "\n", $request->postString('summary'));
         $contentFormat = (new ContentRenderer())->normalizeFormat($request->postString('content_format'));
         $content = (new ContentRenderer())->prepareForStorage(
             $request->postString('content'),
@@ -1240,16 +2085,43 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         $language = strtolower($request->postString('language', $article?->language ?? 'und'));
         $seoTitle = $this->metadataText($request->postString('seo_title', $article?->seoTitle ?? ''));
         $seoDescription = $this->metadataText($request->postString('seo_description', $article?->seoDescription ?? ''));
-        $metadata = compact('language', 'seoTitle', 'seoDescription');
+        $seriesId = $request->postInt('series_id');
+        $seriesId = $seriesId !== null && $seriesId > 0 ? $seriesId : null;
+        $positionInput = trim($request->postString('series_position'));
+        $seriesPosition = null;
+        $seriesError = '';
+        if ($seriesId !== null) {
+            if (!$this->articles->seriesExists($seriesId)) {
+                $seriesError = 'Wybierz istniejącą serię.';
+            } elseif ($positionInput === '') {
+                $seriesPosition = $article?->seriesId === $seriesId && $article->seriesPosition !== null
+                    ? $article->seriesPosition
+                    : $this->articles->nextSeriesPosition($seriesId);
+            } elseif (!preg_match('/\A[1-9][0-9]{0,4}\z/', $positionInput) || (int) $positionInput > self::SERIES_POSITION_LIMIT) {
+                $seriesError = 'Numer lekcji musi być liczbą od 1 do ' . self::SERIES_POSITION_LIMIT . '.';
+            } else {
+                $seriesPosition = (int) $positionInput;
+            }
+            if ($seriesError === '' && $this->articles->seriesPositionTaken($seriesId, (int) $seriesPosition, $article?->id)) {
+                $seriesError = 'Lekcja numer ' . $seriesPosition . ' w tej serii już istnieje. Wybierz inny numer.';
+            }
+        }
+        $metadata = compact('language', 'seoTitle', 'seoDescription', 'seriesId', 'seriesPosition');
         $error = match (true) {
             !$this->articles->categoryExists($categoryId) => 'Wybierz istniejącą kategorię.',
             $title === '' || mb_strlen($title, 'UTF-8') > 180 => 'Tytuł jest wymagany i może mieć maksymalnie 180 znaków.',
             $slug === '' || strlen($slug) > 191 || $this->articles->slugExists($slug, $article?->id) => 'Slug jest nieprawidłowy albo już używany.',
-            $summary === '' || mb_strlen($summary, 'UTF-8') > 500 => 'Zajawka jest wymagana i może mieć maksymalnie 500 znaków.',
+            $summary === '' => 'Zajawka jest wymagana.',
+            mb_strlen($summary, 'UTF-8') > self::SUMMARY_LIMIT => sprintf(
+                'Zajawka ma %d znaków. Maksymalna długość to %d znaków.',
+                mb_strlen($summary, 'UTF-8'),
+                self::SUMMARY_LIMIT
+            ),
             $content === '' => 'Treść artykułu jest wymagana.',
             !isset(self::LANGUAGES[$language]) => 'Wybierz dostępny język artykułu.',
             mb_strlen($seoTitle, 'UTF-8') > 180 => 'Tytuł SEO może mieć maksymalnie 180 znaków.',
             mb_strlen($seoDescription, 'UTF-8') > 320 => 'Opis SEO może mieć maksymalnie 320 znaków.',
+            $seriesError !== '' => $seriesError,
             default => '',
         };
 

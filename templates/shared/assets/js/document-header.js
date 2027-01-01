@@ -17,6 +17,9 @@
       const title = header.dataset.shareTitle;
       const track = event => {
         if (!header.hasAttribute('data-article-statistics')) return;
+        if (event === 'share') {
+          document.dispatchEvent(new CustomEvent('miniportal:article-share', { detail: { article: path } }));
+        }
         void fetch(path + '/statistics', {
           method: 'POST',
           mode: 'same-origin',

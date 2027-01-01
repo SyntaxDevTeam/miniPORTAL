@@ -51,6 +51,25 @@
     return { text: output.join('\n').slice(0, MAX_OUTPUT) || '(Brak wyniku)', failed };
   };
 
+  // Program output that contains MiniMessage tags gets a coloured, Minecraft-chat-like preview.
+  const renderMiniMessage = (target, text) => {
+    const parser = window.miniportalMiniMessage;
+    target.replaceChildren();
+    if (!parser) return false;
+    for (const segment of parser.parse(text).segments) {
+      const span = document.createElement('span');
+      span.textContent = segment.text;
+      if (segment.color) span.style.color = segment.color;
+      for (const decoration of ['bold', 'italic', 'underlined', 'strikethrough', 'obfuscated']) {
+        if (segment[decoration]) span.classList.add('mm-' + decoration);
+      }
+      if (segment.clickable) span.classList.add('mm-click');
+      if (segment.title) span.title = segment.title;
+      target.append(span);
+    }
+    return true;
+  };
+
   const init = () => document.querySelectorAll('[data-code-examples] pre > code.language-kotlin-run').forEach(code => {
     const pre = code.parentElement;
     if (pre.dataset.kotlinReady) return;
@@ -86,7 +105,42 @@
     result.setAttribute('aria-label', 'Wynik programu Kotlin');
     result.tabIndex = 0;
     result.hidden = true;
-    box.append(toolbar, source, status, result);
+    const views = document.createElement('div');
+    views.className = 'code-example-views';
+    views.setAttribute('role', 'group');
+    views.setAttribute('aria-label', 'Widok wyniku');
+    views.hidden = true;
+    const previewButton = button('Podgląd MiniMessage'), textButton = button('Tekst');
+    views.append(previewButton, textButton);
+    const preview = document.createElement('pre');
+    preview.className = 'code-example-output code-example-minimessage';
+    preview.setAttribute('aria-label', 'Wynik programu Kotlin jako MiniMessage');
+    preview.tabIndex = 0;
+    preview.hidden = true;
+    let showPreview = true;
+    const applyView = () => {
+      const available = !views.hidden;
+      preview.hidden = !available || !showPreview;
+      result.hidden = available ? showPreview : result.hidden;
+      previewButton.setAttribute('aria-pressed', String(showPreview));
+      textButton.setAttribute('aria-pressed', String(!showPreview));
+    };
+    const showOutput = text => {
+      result.textContent = text;
+      result.hidden = false;
+      views.hidden = !(window.miniportalMiniMessage?.detect(text) && renderMiniMessage(preview, text));
+      applyView();
+    };
+    const clearOutput = () => {
+      result.textContent = '';
+      result.hidden = true;
+      preview.replaceChildren();
+      views.hidden = true;
+      applyView();
+    };
+    previewButton.addEventListener('click', () => { showPreview = true; applyView(); });
+    textButton.addEventListener('click', () => { showPreview = false; applyView(); });
+    box.append(toolbar, source, status, views, result, preview);
     pre.replaceWith(box);
     const editor = window.CodeMirror?.fromTextArea(source, {
       mode: 'text/x-kotlin', lineNumbers: true, indentUnit: 4, tabSize: 4,
@@ -110,8 +164,7 @@
     reset.addEventListener('click', () => {
       finish('Przywrócono oryginalny przykład.');
       setCode(original);
-      result.textContent = '';
-      result.hidden = true;
+      clearOutput();
       status.textContent = 'Przywrócono oryginalny przykład.';
     });
     copy.addEventListener('click', async () => {
@@ -137,8 +190,8 @@
       run.hidden = true;
       stop.hidden = false;
       box.setAttribute('aria-busy', 'true');
+      clearOutput();
       result.hidden = false;
-      result.textContent = '';
       status.textContent = 'Kompilowanie Kotlin na serwerze JetBrains…';
       const timeout = setTimeout(() => {
         if (current === state) finish('Przekroczono limit oczekiwania (20 sekund).');
@@ -160,11 +213,11 @@
         if (payload.length > 262144) throw new Error('Odpowiedź serwera jest za duża.');
         const formatted = formatResult(JSON.parse(payload));
         if (current !== state) return;
-        result.textContent = formatted.text;
+        showOutput(formatted.text);
         finish(formatted.failed ? 'Program zgłosił błędy.' : 'Zakończono.');
       } catch (error) {
         if (current !== state) return;
-        result.textContent = 'Nie udało się uruchomić kodu Kotlin: ' + String(error.message || error).slice(0, 400);
+        showOutput('Nie udało się uruchomić kodu Kotlin: ' + String(error.message || error).slice(0, 400));
         finish('Błąd połączenia lub środowiska kompilacji.');
       } finally {
         clearTimeout(timeout);

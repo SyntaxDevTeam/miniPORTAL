@@ -48,7 +48,7 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
 
     public function version(): string
     {
-        return '2.2.1';
+        return '2.3.1';
     }
 
     public function dependencies(): array
@@ -120,6 +120,7 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
     public function registerRoutes(Router $router): void
     {
         $router->get('/admin/login', fn (Request $request) => $this->renderLogin($request));
+        $router->get('/admin/confirm-identity', fn (Request $request) => $this->renderIdentityConfirmation());
         $router->get('/account', fn () => $this->redirectToAccountHome());
         $router->get('/admin/account-pending', fn () => $this->renderPendingAccount());
         $router->get('/account/registration', fn () => $this->renderRegistration());
@@ -209,6 +210,10 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
             $router->get(
                 "/admin/identity/{$name}/link",
                 fn (Request $request) => $this->startProviderLogin($request, $name, 'link')
+            );
+            $router->get(
+                "/admin/confirm-identity/{$name}",
+                fn (Request $request) => $this->startProviderLogin($request, $name, 'confirm')
             );
         }
     }
@@ -430,8 +435,6 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
 
         $canManage = in_array('*', $user->permissions, true)
             || in_array('users.manage', $user->permissions, true);
-        $canManageOwner = $this->isOwner($user);
-        $canManagePrivileged = $canManageOwner || in_array('administrator', $user->roles, true);
         $assignableRoles = $this->assignableRoles($user);
         $roleLabels = $this->userAdministration->roles();
         $query = new UserDirectoryQuery($request ?? Request::fromArrays([], [], []));
@@ -547,9 +550,7 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
                         $record->providers !== [] ? implode(', ', $record->providers) : 'Brak',
                         $record->lastLoginAt ?? 'Nigdy',
                     ],
-                    'actions' => array_merge([['label' => 'Szczegóły', 'href' => 'index.php?route=/admin/users/view&id=' . $record->id]], $canManage
-                        && ($canManageOwner || !in_array('owner', $record->roles, true))
-                        && ($canManagePrivileged || array_intersect(['administrator', 'maintainer'], $record->roles) === [])
+                    'actions' => array_merge([['label' => 'Szczegóły', 'href' => 'index.php?route=/admin/users/view&id=' . $record->id]], $this->mayManageAccount($user, $record)
                         ? array_values(array_filter([
                         [
                             'label' => 'Edytuj',
@@ -563,6 +564,7 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
                             'variant' => 'primary',
                             'confirm' => 'Aktywować konto oczekującego użytkownika?',
                         ] : null,
+                        $record->id !== $user->id ? $this->deleteUserAction($record) : null,
                     ])) : []),
                 ],
                 $records
@@ -649,13 +651,24 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
         if ($canManage && $record->id !== $actor->id) {
             $this->theme->start_admin_panel('Operacje na koncie', 'Trwałe usunięcie');
             $this->theme->render_text('Usunięcie konta jest nieodwracalne. Powiązane treści lub zamówienia mogą wymagać wcześniejszego przeniesienia danych albo procedury anonimizacji.');
-            $this->theme->render_admin_action_table(['Konto'], [['cells' => [$record->displayName], 'actions' => [[
-                'label' => 'Usuń konto', 'action' => 'index.php?route=/admin/users/delete', 'fields' => ['id' => $record->id], 'variant' => 'danger',
-                'confirm' => 'Trwale usunąć konto użytkownika „' . $record->displayName . '”? Tej operacji nie można cofnąć.',
-            ]]]], $this->security->csrfToken());
+            $this->theme->render_admin_action_table(['Konto'], [[
+                'cells' => [$record->displayName],
+                'actions' => [$this->deleteUserAction($record)],
+            ]], $this->security->csrfToken());
             $this->theme->end_admin_panel();
         }
         $this->endAdminPage();
+    }
+
+    private function deleteUserAction(UserAdminRecord $record): array
+    {
+        return [
+            'label' => 'Usuń konto',
+            'action' => 'index.php?route=/admin/users/delete',
+            'fields' => ['id' => $record->id],
+            'variant' => 'danger',
+            'confirm' => 'Trwale usunąć konto użytkownika „' . $record->displayName . '”? Tej operacji nie można cofnąć.',
+        ];
     }
 
     private function mayManageAccount(User $actor, UserAdminRecord $record): bool
@@ -935,7 +948,7 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
                             'fields' => ['role' => $role->name],
                             'variant' => 'outline-info',
                         ] : null,
-                        !$role->system ? [
+                        $role->canEdit($user) ? [
                             'label' => 'Edytuj',
                             'href' => 'index.php?route=/admin/roles/edit&name=' . rawurlencode($role->name),
                             'variant' => 'outline-light',
@@ -1045,7 +1058,9 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
         if ($this->userAdministration === null) {
             return;
         }
-        $name = $request->queryString('name') ?: $request->postString('original_name');
+        $name = $request->method() === 'POST'
+            ? $request->postString('original_name')
+            : $request->queryString('name');
         $role = $name !== '' ? $this->userAdministration->findRole($name) : null;
         if ($name !== '' && $role === null) {
             http_response_code(404);
@@ -1058,19 +1073,20 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
             );
             return;
         }
-        if ($role?->system === true) {
+        $actor = $this->auth->user();
+        if ($role !== null && ($actor === null || !$role->canEdit($actor))) {
             http_response_code(403);
             $this->theme->render_admin_access_state(
                 403,
                 'Rola systemowa jest chroniona',
-                'Preset tej roli jest utrzymywany przez migracje Core i nie podlega ręcznej edycji.',
+                'Do zmiany uprawnień tej roli potrzebujesz odpowiednich praw właściciela.',
                 'index.php?route=/admin/roles',
                 'Wróć do ról'
             );
             return;
         }
         $this->startAdminPage(
-            $role === null ? 'Dodaj rolę' : 'Edytuj rolę',
+            $role?->system === true ? 'Edytuj uprawnienia roli' : ($role === null ? 'Dodaj rolę' : 'Edytuj rolę'),
             '/admin/roles',
             'Uprawnienia zaznaczone dla roli są sumowane z pozostałymi rolami użytkownika.'
         );
@@ -1078,26 +1094,29 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
             $this->theme->render_alert($message, $variant);
         }
         $this->theme->start_admin_panel($role?->label ?? 'Nowa rola', $role?->system ? 'Rola systemowa' : 'Rola niestandardowa');
+        $fields = [
+            ['name' => 'original_name', 'label' => 'Poprzednia nazwa', 'type' => 'hidden', 'value' => $role?->name ?? ''],
+        ];
+        if ($role?->system !== true) {
+            $fields[] = [
+                'name' => 'name',
+                'label' => 'Identyfikator',
+                'value' => $role?->name ?? '',
+                'help' => 'Małe litery, cyfry i podkreślenia.',
+            ];
+            $fields[] = ['name' => 'label', 'label' => 'Etykieta', 'value' => $role?->label ?? ''];
+        }
+        $fields[] = [
+            'name' => 'permissions',
+            'label' => 'Uprawnienia',
+            'type' => 'checkbox_groups',
+            'values' => $role?->permissions ?? [],
+            'groups' => $this->permissionGroups(),
+            'help' => 'Uprawnienia są pogrupowane według obszaru systemu. Możesz zaznaczać je pojedynczo albo całymi grupami.',
+        ];
         $this->theme->render_form(
             'index.php?route=/admin/roles/edit',
-            [
-                ['name' => 'original_name', 'label' => 'Poprzednia nazwa', 'type' => 'hidden', 'value' => $role?->name ?? ''],
-                [
-                    'name' => 'name',
-                    'label' => 'Identyfikator',
-                    'value' => $role?->name ?? '',
-                    'help' => $role?->system ? 'Identyfikator roli systemowej jest niezmienny.' : 'Małe litery, cyfry i podkreślenia.',
-                ],
-                ['name' => 'label', 'label' => 'Etykieta', 'value' => $role?->label ?? ''],
-                [
-                    'name' => 'permissions',
-                    'label' => 'Uprawnienia',
-                    'type' => 'checkbox_groups',
-                    'values' => $role?->permissions ?? [],
-                    'groups' => $this->permissionGroups(),
-                    'help' => 'Uprawnienia są pogrupowane według obszaru systemu. Możesz zaznaczać je pojedynczo albo całymi grupami.',
-                ],
-            ],
+            $fields,
             $role === null ? 'Utwórz rolę' : 'Zapisz rolę',
             $this->security->csrfToken()
         );
@@ -1107,7 +1126,7 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
 
     private function saveRole(Request $request): void
     {
-        $actor = $this->auth->user();
+        $actor = $this->auth->actualUser();
         if ($actor === null || $this->userAdministration === null) {
             return;
         }
@@ -1118,12 +1137,13 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
         }
         try {
             $name = $this->userAdministration->saveRole(
+                $actor,
                 $request->postString('original_name'),
                 $request->postString('name'),
                 $request->postString('label'),
                 $request->postStringList('permissions')
             );
-            $this->audit->record($request, 'role_save', 'success', null, $actor->id);
+            $this->audit->record($request, 'role_save', 'success', 'role=' . $name, $actor->id);
             header('Location: index.php?route=/admin/roles/edit&name=' . rawurlencode($name), true, 303);
         } catch (\Throwable $exception) {
             $this->audit->record($request, 'role_save', 'failed', null, $actor->id);
@@ -1214,23 +1234,25 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
 
     private function startProviderLogin(Request $request, string $name, string $purpose = 'login'): void
     {
-        $this->rememberLoginRequestTarget($request);
+        if ($purpose !== 'confirm') {
+            $this->rememberLoginRequestTarget($request);
+        }
         $provider = $this->providers->get($name);
         $user = $this->auth->user();
 
-        if ($purpose === 'link' && $user === null) {
+        if ($purpose !== 'login' && $user === null) {
             http_response_code(401);
             $this->theme->render_admin_access_state(
                 401,
                 'Wymagane logowanie',
-                'Połączenie dodatkowej tożsamości wymaga aktywnej sesji.',
+                'Ta operacja wymaga aktywnej sesji.',
                 'index.php?route=/admin/login',
                 'Przejdź do logowania'
             );
             return;
         }
 
-        if (!$this->oauthLimiter->allowStart($name)) {
+        if (!$this->oauthLimiter->allowStart($name, $request->clientIp())) {
             $this->rejectRateLimit($request, $name, $user?->id);
             return;
         }
@@ -1269,7 +1291,7 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
 
     private function completeProviderLogin(Request $request, string $name): void
     {
-        if (!$this->oauthLimiter->allowCallback($name)) {
+        if (!$this->oauthLimiter->allowCallback($name, $request->clientIp())) {
             $this->rejectRateLimit($request, $name, $this->auth->user()?->id);
             return;
         }
@@ -1301,6 +1323,11 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
 
             if ($context->purpose === 'link') {
                 $this->completeIdentityLink($request, $identity, $context);
+                return;
+            }
+
+            if ($context->purpose === 'confirm') {
+                $this->completeIdentityConfirmation($request, $identity, $context);
                 return;
             }
 
@@ -1477,6 +1504,62 @@ final class CoreAuthModule implements ModuleInterface, DashboardProviderInterfac
         return $redirect === '/admin'
             || str_starts_with($redirect, '/admin?')
             || str_starts_with($redirect, '/admin/');
+    }
+
+    private function renderIdentityConfirmation(string $message = ''): void
+    {
+        $user = $this->auth->actualUser();
+        if ($user === null) {
+            header('Location: index.php?route=/admin/login', true, 303);
+            return;
+        }
+        if (!headers_sent()) {
+            header('Cache-Control: private, no-store');
+            header('Cloudflare-CDN-Cache-Control: no-store');
+            header('X-Robots-Tag: noindex, nofollow');
+        }
+        $linked = array_map(static fn (ExternalIdentity $identity): string => $identity->provider, $user->identities);
+        $actions = [];
+        foreach ($this->providers->configured() as $provider) {
+            if (in_array($provider->name(), $linked, true)) {
+                $actions[] = [
+                    'label' => 'Potwierdź przez ' . $provider->label(),
+                    'href' => 'index.php?route=/admin/confirm-identity/' . rawurlencode($provider->name()),
+                    'variant' => $actions === [] ? 'primary' : 'outline-light',
+                ];
+            }
+        }
+        $actions[] = ['label' => 'Wróć do panelu', 'href' => 'index.php?route=/admin'];
+        $this->startAdminPage(
+            'Potwierdź tożsamość',
+            '',
+            'Ta operacja może zmienić serwer lub dostęp do kont, dlatego wymaga ponownego logowania.'
+        );
+        if ($message !== '') {
+            $this->theme->render_alert($message, 'danger');
+        }
+        $this->theme->start_admin_panel('Zaloguj się ponownie u dostawcy');
+        $this->theme->render_text('Potwierdzenie działa przez 8 godzin. Po nim wrócisz do wybranej strony. '
+            . 'Jeśli wysyłasz formularz po dłuższej przerwie, trzeba będzie wysłać go jeszcze raz.');
+        $this->theme->render_admin_panel_actions($actions);
+        $this->theme->end_admin_panel();
+        $this->endAdminPage();
+    }
+
+    private function completeIdentityConfirmation(
+        Request $request,
+        ExternalIdentity $identity,
+        OAuthStateContext $context,
+    ): void {
+        $user = $this->auth->actualUser();
+        if ($user === null || $context->userId !== $user->id || !$this->auth->confirmIdentity($identity)) {
+            $this->audit->record($request, 'identity_confirm', 'mismatch', $identity->provider, $user?->id);
+            http_response_code(403);
+            $this->renderIdentityConfirmation('To konto dostawcy nie jest połączone z Twoim kontem w portalu.');
+            return;
+        }
+        $this->audit->record($request, 'identity_confirm', 'success', $identity->provider, $user->id);
+        header('Location: ' . IdentityConfirmation::consumeTarget(), true, 303);
     }
 
     private function completeIdentityLink(

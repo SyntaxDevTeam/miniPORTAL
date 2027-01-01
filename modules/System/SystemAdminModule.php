@@ -5,6 +5,9 @@ declare(strict_types=1);
 namespace SyntaxDevTeam\Cms\Modules\System;
 
 use SyntaxDevTeam\Cms\Core\AdminMenuRegistry;
+use SyntaxDevTeam\Cms\Core\AdSenseSettings;
+use SyntaxDevTeam\Cms\Core\AdminWorkspaceThemeInterface;
+use SyntaxDevTeam\Cms\Core\DashboardProviderInterface;
 use SyntaxDevTeam\Cms\Core\DashboardRegistry;
 use SyntaxDevTeam\Cms\Core\BrandIconGenerator;
 use SyntaxDevTeam\Cms\Core\CoreMigrationRunner;
@@ -34,8 +37,10 @@ use SyntaxDevTeam\Cms\Modules\CoreAuth\AuthService;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AuditLogService;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AuthProviderConfigStore;
 
-final class SystemAdminModule implements ModuleInterface
+final class SystemAdminModule implements ModuleInterface, DashboardProviderInterface
 {
+    use AdminWorkspaceTrait;
+
     public function __construct(
         private readonly ThemeInterface $theme,
         private readonly AdminMenuRegistry $menu,
@@ -76,7 +81,7 @@ final class SystemAdminModule implements ModuleInterface
 
     public function version(): string
     {
-        return '2.7.1';
+        return '2.11.1';
     }
 
     public function dependencies(): array
@@ -96,10 +101,12 @@ final class SystemAdminModule implements ModuleInterface
 
     public function registerAdminMenu(AdminMenuRegistry $menu): void
     {
+        $this->defineWorkspaceMenuGroups($menu);
         $menu->add('Przestrzeń robocza', 'Dashboard', '/admin', 'DB', 'admin.access', 10);
         $menu->add('System', 'Moduły', '/admin/modules', 'MD', 'modules.view', 50);
         $menu->add('System', 'Aktualizacje', '/admin/system-updates', 'UP', 'settings.manage', 52);
         $menu->add('System', 'Ustawienia', '/admin/settings', 'ST', 'settings.manage', 55);
+        $menu->add('System', 'Układ menu', '/admin/navigation', 'MN', 'settings.manage', 56);
         $menu->add('System', 'Dziennik zdarzeń', '/admin/logs', 'LG', 'logs.view', 60);
     }
 
@@ -124,6 +131,18 @@ final class SystemAdminModule implements ModuleInterface
             $request,
             'admin.access',
             fn () => $this->renderDashboardFragment()
+        ));
+        $router->get('/admin/dashboard/customize', fn (Request $request) => $this->guard(
+            $request, 'admin.access', fn () => $this->renderWorkspaceEditor('dashboard')
+        ));
+        $router->post('/admin/dashboard/customize', fn (Request $request) => $this->guard(
+            $request, 'admin.access', fn () => $this->updateWorkspace($request, 'dashboard')
+        ));
+        $router->get('/admin/navigation', fn (Request $request) => $this->guard(
+            $request, 'settings.manage', fn () => $this->renderWorkspaceEditor('menu', saved: $request->queryInt('saved') === 1)
+        ));
+        $router->post('/admin/navigation', fn (Request $request) => $this->guard(
+            $request, 'settings.manage', fn () => $this->updateWorkspace($request, 'menu')
         ));
         $router->get('/admin/modules', fn (Request $request) => $this->guard(
             $request,
@@ -225,6 +244,11 @@ final class SystemAdminModule implements ModuleInterface
             'settings.manage',
             fn () => $this->saveSettings($request)
         ));
+        $router->post('/admin/settings/dashboard/update', fn (Request $request) => $this->guard(
+            $request,
+            'settings.manage',
+            fn () => $this->updateDashboardWidget($request)
+        ));
         $router->post('/admin/settings/navigation/update', fn (Request $request) => $this->guard(
             $request,
             'settings.manage',
@@ -257,12 +281,24 @@ final class SystemAdminModule implements ModuleInterface
         $this->startPage(
             'Dashboard',
             '/admin',
-            ($this->settings?->dashboardWidgetSettings()['system.community'] ?? false)
-                ? 'Serwer Minecraft, gracze i społeczność — najważniejsze informacje w jednym miejscu.'
-                : 'Centrum informacji o modułach, migracjach i aktywności administracyjnej.'
+            'Skróty, metryki i aktywność w Twojej przestrzeni roboczej.'
         );
+        if ($this->settings !== null && $this->theme instanceof AdminWorkspaceThemeInterface
+            && $this->auth->rolePreview() === null) {
+            $this->theme->render_admin_panel_actions([[
+                'label' => 'Dostosuj Dashboard',
+                'href' => 'index.php?route=/admin/dashboard/customize',
+                'variant' => 'primary',
+            ]]);
+        }
+        if ($request->queryInt('saved') === 1) {
+            $this->theme->render_alert('Zapisano układ Dashboardu.', 'success');
+        }
         if ($request->queryInt('full', 0) === 1) {
-            $this->renderDashboardContent();
+            $this->renderDashboardContent(
+                $this->auth->user()?->permissions ?? [],
+                $this->dashboardUserId()
+            );
         } else {
             echo '<section data-admin-async-url="index.php?route=/admin/dashboard/content" aria-busy="true">';
             $this->theme->render_loading_state(
@@ -280,168 +316,71 @@ final class SystemAdminModule implements ModuleInterface
     private function renderDashboardFragment(): void
     {
         $permissions = $this->auth->user()?->permissions ?? [];
+        $userId = $this->dashboardUserId();
         $this->security->closeSession();
         if (!headers_sent()) {
             header('Content-Type: text/html; charset=UTF-8');
             header('Cache-Control: private, no-store');
             header('X-Content-Type-Options: nosniff');
         }
-        $this->renderDashboardContent($permissions);
+        $this->renderDashboardContent($permissions, $userId);
     }
 
-    /** @param list<string>|null $effectivePermissions */
-    private function renderDashboardContent(?array $effectivePermissions = null): void
+    private function dashboardUserId(): ?int
     {
-        $permissions = $effectivePermissions ?? ($this->auth->user()?->permissions ?? []);
-        $visibleMenu = $this->menu->visibleFor($permissions);
-        $dashboardSettings = $this->settings?->dashboardWidgetSettings() ?? [];
-        if ($dashboardSettings['system.community'] ?? false) {
-            $this->renderCommunityDashboard($permissions, $dashboardSettings);
-            return;
-        }
-        $moduleEntries = $this->moduleManager?->modules() ?? [];
-        $activeModules = count(array_filter(
-            $moduleEntries,
-            static fn (array $entry): bool => $entry['state']?->isActive() === true
-        ));
-        $invalidModules = count(array_filter(
-            $moduleEntries,
-            static fn (array $entry): bool => $entry['error'] !== null
-        ));
-        $pendingMigrations = array_sum(array_map(
-            static fn (array $entry): int => count($entry['pending']),
-            $moduleEntries
-        ));
-        $installedExtensions = count(array_filter(
-            $moduleEntries,
-            static fn (array $entry): bool => $entry['manifest']?->type === 'extension'
-                && $entry['state']?->isInstalled() === true
-        ));
-        $disabledModules = count(array_filter(
-            $moduleEntries,
-            static fn (array $entry): bool => $entry['state']?->status === 'disabled'
-        ));
-        $today = date('Y-m-d');
-        $eventsToday = 0;
-        $failedEventsToday = 0;
-        $recentEvents = [];
-        if ($this->logs !== null) {
-            try {
-                $eventsToday = $this->logs->count(['date_from' => $today, 'date_to' => $today]);
-                $failedEventsToday = $this->logs->count([
-                    'result' => 'failed',
-                    'date_from' => $today,
-                    'date_to' => $today,
-                ]);
-                $recentEvents = $this->logs->page(1, 10);
-            } catch (\Throwable) {
-                $eventsToday = 0;
-                $failedEventsToday = 0;
-                $recentEvents = [];
+        return $this->auth->rolePreview() === null ? $this->auth->user()?->id : null;
+    }
+
+    private function renderDashboardContent(array $permissions, ?int $userId): void
+    {
+        $defaults = $this->settings?->dashboardWidgetSettings() ?? [];
+        $personal = $userId === null ? [] : ($this->settings?->personalDashboard($userId) ?? []);
+        $visibility = array_replace($defaults, $personal['visibility'] ?? []);
+        $order = $personal['order'] ?? [];
+        $shown = false;
+        if (($personal['shortcuts'] ?? []) !== []) {
+            $this->menu->setLayout($this->settings?->adminMenuLayout() ?? []);
+            $shortcuts = [];
+            foreach ($this->dashboardShortcutItems($this->menu->visibleFor($permissions)) as $item) {
+                if (in_array($item['path'], $personal['shortcuts'], true)) {
+                    $shortcuts[] = [
+                        'label' => $item['label'],
+                        'href' => 'index.php?route=' . rawurlencode($item['path']),
+                        'variant' => 'outline-light',
+                    ];
+                }
+            }
+            if ($shortcuts !== []) {
+                $this->theme->start_admin_panel('Moje skróty');
+                $this->theme->render_admin_panel_actions($shortcuts);
+                $this->theme->end_admin_panel();
+                $shown = true;
             }
         }
-
-        try {
-            $currentVersion = (string) ($this->config['app']['version'] ?? '0.0.0');
-            $latestRelease = $this->platformReleases->latestFor($currentVersion);
-            if ($latestRelease !== null) {
-                echo '<div class="alert alert-warning admin-update-notice" role="status">';
-                echo '<p class="mb-0">Dostępna jest aktualizacja miniPORTAL '
-                    . htmlspecialchars((string) $latestRelease['version'], ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8')
-                    . '. Otwórz sekcję Aktualizacje, aby poznać listę zmian.</p>';
-                echo '<a class="btn btn-primary" href="index.php?route=/admin/system-updates">Sprawdź aktualizację</a>';
-                echo '</div>';
+        if ($defaults['system.community'] ?? false) {
+            foreach ($this->dashboard->definitions($permissions) as $item) {
+                if (str_starts_with($item['id'], 'system.')) {
+                    $visibility[$item['id']] = false;
+                }
             }
-        } catch (\Throwable $exception) {
-            $this->theme->render_alert('Nie można odczytać katalogu wydań: ' . $exception->getMessage(), 'warning');
         }
-        try {
-            $remoteModuleUpdates = $this->availableRemoteModuleUpdates($moduleEntries);
-            if ($remoteModuleUpdates !== []) {
-                echo '<div class="alert alert-warning admin-update-notice" role="status">';
-                echo '<p class="mb-0">Dostępne aktualizacje modułów: '
-                    . count($remoteModuleUpdates)
-                    . '. Manager modułów pokaże wersje i zgodność pakietów.</p>';
-                echo '<a class="btn btn-primary" href="index.php?route=/admin/modules">Sprawdź moduły</a>';
-                echo '</div>';
+        if (!$this->renderDashboardWidgets($permissions, $visibility, $order) && !$shown) {
+            $this->theme->render_alert('Nie masz widocznych widżetów ani skrótów.', 'info');
+        }
+    }
+
+    private function renderDashboardWidgets(array $permissions, array $settings, array $order): bool
+    {
+        $metrics = $this->dashboard->metrics($permissions, $settings, $order);
+        if ($metrics !== []) {
+            $this->theme->start_admin_metrics();
+            foreach ($metrics as $metric) {
+                $this->theme->render_admin_metric($metric['label'], $metric['value'], $metric['symbol'], $metric['detail']);
             }
-        } catch (\Throwable $exception) {
-            $this->theme->render_alert(
-                'Nie można sprawdzić aktualizacji modułów: ' . $exception->getMessage(),
-                'warning'
-            );
+            $this->theme->end_admin_metrics();
         }
 
-        $this->theme->start_admin_metrics();
-        $this->theme->render_admin_metric(
-            'Aktywne moduły',
-            (string) $activeModules,
-            'MOD',
-            count($moduleEntries) . ' wykrytych, ' . $invalidModules . ' z błędem'
-        );
-        $this->theme->render_admin_metric('Oczekujące migracje', (string) $pendingMigrations, 'SQL', 'Kontrola SHA-256');
-        $this->theme->render_admin_metric('Rozszerzenia', (string) $installedExtensions, 'EXT', $disabledModules . ' wyłączonych');
-        $this->theme->render_admin_metric('Zdarzenia dzisiaj', (string) $eventsToday, 'LOG', $failedEventsToday . ' nieudanych');
-        foreach ($this->dashboard->metrics($permissions, $dashboardSettings) as $metric) {
-            $this->theme->render_admin_metric($metric['label'], $metric['value'], $metric['symbol'], $metric['detail']);
-        }
-        $this->theme->end_admin_metrics();
-
-        $signals = [
-            [
-                'Moduły z błędem',
-                (string) $invalidModules,
-                $invalidModules > 0 ? 'Sprawdź manager modułów' : 'Brak błędów pakietów',
-            ],
-            [
-                'Oczekujące migracje',
-                (string) $pendingMigrations,
-                $pendingMigrations > 0 ? 'Wykonaj migracje przed dalszym wdrożeniem' : 'Schematy są aktualne',
-            ],
-            [
-                'Wyłączone moduły',
-                (string) $disabledModules,
-                $disabledModules > 0 ? 'Zweryfikuj, czy to świadoma decyzja' : 'Brak wyłączonych modułów',
-            ],
-            [
-                'Nieudane zdarzenia dzisiaj',
-                (string) $failedEventsToday,
-                $failedEventsToday > 0 ? 'Przejrzyj dziennik zdarzeń' : 'Brak nieudanych operacji dzisiaj',
-            ],
-            [
-                'Widoczne pozycje menu',
-                (string) count($visibleMenu),
-                'Wynik bieżących uprawnień użytkownika',
-            ],
-        ];
-
-        $this->theme->start_admin_panel_grid('dashboard');
-        $this->theme->start_admin_panel('Sygnały operacyjne', 'Decyzje');
-        $this->theme->render_admin_table(['Obszar', 'Wartość', 'Wniosek'], $signals);
-        $this->theme->end_admin_panel();
-
-        $this->theme->start_admin_panel('Ostatnia aktywność', count($recentEvents) . ' zdarzeń');
-        if ($recentEvents === []) {
-            $this->theme->render_alert('Brak zdarzeń do pokazania albo audit log jest niedostępny.', 'info');
-        } else {
-            $this->theme->render_admin_table(
-                ['Czas', 'Użytkownik', 'Zdarzenie', 'Wynik', 'Źródło'],
-                array_map(
-                    static fn (array $event): array => [
-                        (string) ($event['created_at'] ?? ''),
-                        (string) ($event['display_name'] ?? 'System'),
-                        (string) ($event['event_type'] ?? ''),
-                        (string) ($event['result'] ?? ''),
-                        (string) ($event['provider'] ?? ''),
-                    ],
-                    $recentEvents
-                )
-            );
-        }
-        $this->theme->end_admin_panel();
-        $this->theme->end_admin_panel_grid();
-
-        $panels = $this->dashboard->panels($permissions, $dashboardSettings);
+        $panels = $this->dashboard->panels($permissions, $settings, $order);
         if ($panels !== []) {
             $this->theme->start_admin_panel_grid('dashboard');
             foreach ($panels as $panel) {
@@ -451,31 +390,15 @@ final class SystemAdminModule implements ModuleInterface
                 } else {
                     $this->theme->render_admin_table($panel['headers'], $panel['rows']);
                 }
+                if (isset($panel['action'])) {
+                    $this->theme->render_admin_panel_actions([$panel['action']]);
+                }
                 $this->theme->end_admin_panel();
             }
             $this->theme->end_admin_panel_grid();
         }
-    }
 
-    /** @param list<string> $permissions @param array<string,bool> $settings */
-    private function renderCommunityDashboard(array $permissions, array $settings): void
-    {
-        $this->theme->start_admin_metrics();
-        foreach ($this->dashboard->metrics($permissions, $settings) as $metric) {
-            $this->theme->render_admin_metric($metric['label'], $metric['value'], $metric['symbol'], $metric['detail']);
-        }
-        $this->theme->end_admin_metrics();
-        $this->theme->start_admin_panel_grid('dashboard');
-        foreach ($this->dashboard->panels($permissions, $settings) as $panel) {
-            $this->theme->start_admin_panel($panel['label'], $panel['meta']);
-            if ($panel['rows'] === []) {
-                $this->theme->render_alert($panel['empty'], 'info');
-            } else {
-                $this->theme->render_admin_table($panel['headers'], $panel['rows']);
-            }
-            $this->theme->end_admin_panel();
-        }
-        $this->theme->end_admin_panel_grid();
+        return $metrics !== [] || $panels !== [];
     }
 
     private function renderPlatformUpdates(string $message = '', string $variant = 'info'): void
@@ -490,11 +413,17 @@ final class SystemAdminModule implements ModuleInterface
             $this->theme->render_alert($message, $variant);
         }
         try {
-            $releases = $this->platformReleases->all();
-            $latest = $this->platformReleases->latestFor($currentVersion);
-            $permissionIssues = FilesystemPermissions::platformUpdateIssues(dirname(__DIR__, 2));
+            $publishes = $this->platformReleasePublisher->available();
+            $repository = $publishes
+                ? new PlatformReleaseRepository(dirname(__DIR__, 2) . '/releases')
+                : $this->platformReleases;
+            $releases = $repository->all();
+            $latest = $publishes ? null : $repository->latestFor($currentVersion);
             $this->theme->start_admin_panel('Stan platformy', 'Wersja ' . $currentVersion);
-            if (!$this->platformReleasePublisher->available()) {
+            if ($publishes) {
+                $publication = $this->platformPublicationPanel();
+                $this->theme->render_admin_table($publication['headers'], $publication['rows']);
+            } else {
                 $this->theme->render_alert(
                     'Instalacja odbiorcza miniPORTAL. Publikowanie silnika i centralnego katalogu modułów jest wyłączone. '
                     . 'Źródło aktualizacji silnika: ' . (string) ($this->config['updates']['catalog_url'] ?? '')
@@ -502,16 +431,17 @@ final class SystemAdminModule implements ModuleInterface
                     'info'
                 );
             }
-            if ($releases === []) {
+            if (!$publishes && $releases === []) {
                 $this->theme->render_alert(
                     $this->platformReleases->usesRemoteCatalog()
                         ? 'Skonfigurowany centralny katalog wydań nie zawiera żadnych wersji.'
                         : 'Ta instalacja nie ma skonfigurowanego centralnego kanału wydań, a lokalny katalog jest pusty.',
                     'warning'
                 );
-            } elseif ($latest === null) {
+            } elseif (!$publishes && $latest === null) {
                 $this->theme->render_alert('Ta instalacja korzysta z najnowszego dostępnego wydania.', 'success');
-            } else {
+            } elseif ($latest !== null) {
+                $permissionIssues = FilesystemPermissions::platformUpdateIssues(dirname(__DIR__, 2));
                 $this->theme->render_alert(
                     'Dostępna aktualizacja ' . $currentVersion . ' → ' . $latest['version'] . '.',
                     'warning'
@@ -540,9 +470,12 @@ final class SystemAdminModule implements ModuleInterface
             }
             $this->theme->end_admin_panel();
 
-            if ($this->isOwner() && $this->platformReleasePublisher->available()) {
+            if ($publishes && $this->isOwner()) {
                 $publishPermissionIssues = $this->platformReleasePublisher->permissionIssues();
                 $suggestedVersion = $this->platformReleasePublisher->suggestedVersion($currentVersion);
+                $publishedVersion = $this->platformReleasePublisher->latestPublishedVersion();
+                $minimumVersion = $publishedVersion !== null && version_compare($publishedVersion, $currentVersion, '<')
+                    ? $publishedVersion : $currentVersion;
                 $suggestedChangelog = $this->platformReleasePublisher->suggestedChangelog();
                 $this->theme->start_admin_panel(
                     'Opublikuj własne wydanie',
@@ -574,12 +507,12 @@ final class SystemAdminModule implements ModuleInterface
                             'placeholder' => $suggestedVersion,
                             'required' => true,
                             'pattern' => '\d+\.\d+\.\d+(?:-[A-Za-z0-9.-]+)?',
-                            'help' => 'Numer SemVer wydania. Domyślnie proponowana jest kolejna wersja poprawkowa.',
+                            'help' => 'Numer SemVer wydania. Jeżeli bieżąca wersja czeka na publikację, zostanie zaproponowana w tym polu.',
                         ],
                         [
                             'name' => 'minimum_version',
                             'label' => 'Najstarsza wersja obsługiwana przez aktualizację',
-                            'value' => $currentVersion,
+                            'value' => $minimumVersion,
                             'placeholder' => '0.2.0',
                             'help' => 'Instalacje starsze od tej wersji będą wymagały wydania pośredniego.',
                         ],
@@ -606,7 +539,7 @@ final class SystemAdminModule implements ModuleInterface
                 $this->theme->end_admin_panel();
             }
 
-            $this->theme->start_admin_panel('Historia dostępnych wydań', count($releases) . ' wersji');
+            $this->theme->start_admin_panel($publishes ? 'Historia publikacji' : 'Historia dostępnych wydań', count($releases) . ' wersji');
             $this->theme->render_admin_table(
                 ['Wersja', 'Data wydania', 'Wymagana wersja bazowa', 'Stan'],
                 array_map(
@@ -614,13 +547,13 @@ final class SystemAdminModule implements ModuleInterface
                         $release['version'],
                         $release['released_at'],
                         $release['minimum_version'],
-                        version_compare($release['version'], $currentVersion, '>')
+                        $publishes ? 'Opublikowana' : (version_compare($release['version'], $currentVersion, '>')
                             ? (
                                 version_compare($currentVersion, $release['minimum_version'], '>=')
                                     ? 'Dostępna'
                                     : 'Wymaga wersji pośredniej'
                             )
-                            : ($release['version'] === $currentVersion ? 'Zainstalowana' : 'Starsza'),
+                            : ($release['version'] === $currentVersion ? 'Zainstalowana' : 'Starsza')),
                     ],
                     $releases
                 )
@@ -2224,6 +2157,8 @@ final class SystemAdminModule implements ModuleInterface
             'public_faststats_error_tracking' => (string) ($app['public_faststats_error_tracking'] ?? '1'),
             'public_faststats_session_replays' => (string) ($app['public_faststats_session_replays'] ?? '0'),
             'public_faststats_debug' => (string) ($app['public_faststats_debug'] ?? '0'),
+            AdSenseSettings::KEY => AdSenseSettings::client($app),
+            AdSenseSettings::WAIT_KEY => AdSenseSettings::waitsForConsent($app) ? '1' : '0',
         ]);
         $cache = $this->templateCache->stats();
         $this->theme->start_admin_panel_grid('settings');
@@ -2396,39 +2331,20 @@ final class SystemAdminModule implements ModuleInterface
 
         $this->theme->end_admin_panel_grid();
 
-        $dashboardDefinitions = $this->dashboard->definitions($this->auth->user()?->permissions ?? []);
-        if ($dashboardDefinitions !== []) {
-            $dashboardSettings = $this->settings->dashboardWidgetSettings();
-            $dashboardFields = [[
-                'name' => 'settings_scope',
-                'label' => 'Zakres ustawień',
-                'type' => 'hidden',
-                'value' => 'dashboard',
-            ]];
-            $dashboardFields[] = [
-                'name' => 'dashboard_community', 'label' => 'Dashboard społeczności',
-                'type' => 'checkbox', 'checked' => $dashboardSettings['system.community'] ?? false,
-                'help' => 'Pokazuj wybrane widżety modułów bez technicznych liczników, migracji i sygnałów operacyjnych.',
-            ];
-            foreach ($dashboardDefinitions as $definition) {
-                $dashboardFields[] = [
-                    'name' => 'dashboard_widget_' . $this->publicNavigationFieldKey($definition['id']),
-                    'label' => $definition['label'],
-                    'type' => 'checkbox',
-                    'checked' => $dashboardSettings[$definition['id']] ?? $definition['default_enabled'],
-                    'help' => $definition['description'],
-                ];
-            }
-            $this->theme->start_admin_panel('Widżety dashboardu', count($dashboardDefinitions) . ' dostępnych');
-            $this->theme->render_form(
-                'index.php?route=/admin/settings',
-                $dashboardFields,
-                'Zapisz widżety',
-                $this->security->csrfToken()
-            );
+        $this->theme->start_admin_panel_grid('settings-editors');
+        $this->renderDashboardWidgetSettings();
+
+        $publicNavigationItems = $this->publicNavigation->items($this->settings->publicNavigationSettings());
+        if ($publicNavigationItems !== []) {
+            $items = array_map(fn (array $item): array => [
+                ...$item,
+                'field_key' => $this->publicNavigationFieldKey($item['id']),
+            ], $publicNavigationItems);
+            $this->theme->start_admin_panel('Publiczna nawigacja modułów', count($items) . ' linków');
+            $this->theme->render_admin_public_navigation_editor($items, $this->security->csrfToken());
             $this->theme->end_admin_panel();
         }
-
+        $this->theme->end_admin_panel_grid();
 
         $this->theme->start_admin_panel('SEO i udostępnianie', 'Indeksowanie i social media');
         $this->theme->render_form(
@@ -2592,18 +2508,32 @@ final class SystemAdminModule implements ModuleInterface
         );
         $this->theme->end_admin_panel();
 
-        $publicNavigationItems = $this->publicNavigation->items($this->settings->publicNavigationSettings());
-        if ($publicNavigationItems !== []) {
-            $items = array_map(fn (array $item): array => [
-                ...$item,
-                'field_key' => $this->publicNavigationFieldKey($item['id']),
-            ], $publicNavigationItems);
-            $this->theme->start_admin_panel('Publiczna nawigacja modułów', count($items) . ' linków');
-            $this->theme->render_admin_public_navigation_editor($items, $this->security->csrfToken());
-            $this->theme->end_admin_panel();
-        }
-
-
+        $this->theme->start_admin_panel('Google AdSense', 'Reklamy na publicznych stronach');
+        $this->theme->render_form(
+            'index.php?route=/admin/settings',
+            [
+                ['name' => 'settings_scope', 'label' => 'Zakres ustawień', 'type' => 'hidden', 'value' => 'adsense'],
+                [
+                    'name' => AdSenseSettings::KEY,
+                    'label' => 'Identyfikator wydawcy AdSense',
+                    'value' => $values[AdSenseSettings::KEY],
+                    'maxlength' => 32,
+                    'autocomplete' => 'off',
+                    'placeholder' => 'ca-pub-0000000000000000',
+                    'help' => 'Puste pole wyłącza reklamy i plik ads.txt. Identyfikator znajdziesz w AdSense, w sekcji Konto.',
+                ],
+                [
+                    'name' => AdSenseSettings::WAIT_KEY,
+                    'label' => 'Pokazuj reklamy dopiero po decyzji o zgodzie',
+                    'type' => 'checkbox',
+                    'checked' => $values[AdSenseSettings::WAIT_KEY] === '1',
+                    'help' => 'Wymaga opublikowanego komunikatu w AdSense, w sekcji Prywatność i wyświetlanie wiadomości. Bez niego reklamy się nie pokażą.',
+                ],
+            ],
+            'Zapisz AdSense',
+            $this->security->csrfToken()
+        );
+        $this->theme->end_admin_panel();
 
         if (in_array('*', $this->auth->user()?->permissions ?? [], true)) {
             $auth = is_array($this->config['auth'] ?? null) ? $this->config['auth'] : [];
@@ -2833,6 +2763,8 @@ final class SystemAdminModule implements ModuleInterface
                     ],
                     $actor->id
                 );
+            } elseif ($scope === 'adsense') {
+                $this->settings->saveAdSenseClient($request->postString(AdSenseSettings::KEY), $request->postBool(AdSenseSettings::WAIT_KEY), $actor->id);
             } elseif ($scope === 'navigation') {
                 $publicNavigationSettings = [];
                 $publicNavigationLinks = [];
@@ -2853,10 +2785,17 @@ final class SystemAdminModule implements ModuleInterface
                 );
             } elseif ($scope === 'dashboard') {
                 $dashboardSettings = ['system.community' => $request->postBool('dashboard_community')];
+                $compact = $request->postString('dashboard_editor') === 'compact';
+                $widgets = $request->postArray('widgets');
                 foreach ($this->dashboard->definitions($actor->permissions) as $definition) {
-                    $dashboardSettings[$definition['id']] = $request->postBool(
-                        'dashboard_widget_' . $this->publicNavigationFieldKey($definition['id'])
-                    );
+                    $id = $definition['id'];
+                    if (!$compact) {
+                        $dashboardSettings[$id] = $request->postBool(
+                            'dashboard_widget_' . $this->publicNavigationFieldKey($id)
+                        );
+                    } elseif (in_array($widgets[$id] ?? null, ['0', '1'], true)) {
+                        $dashboardSettings[$id] = $widgets[$id] === '1';
+                    }
                 }
                 $this->settings->saveDashboardWidgetSettings($dashboardSettings, $actor->id);
             } elseif ($scope === 'oauth') {
@@ -2890,13 +2829,14 @@ final class SystemAdminModule implements ModuleInterface
             }
             if (in_array(
                 $scope,
-                ['footer', 'theme', 'branding', 'seo', 'faststats', 'navigation', 'favicon', 'maintenance'],
+                ['footer', 'theme', 'branding', 'seo', 'faststats', 'adsense', 'navigation', 'favicon', 'maintenance'],
                 true
             )) {
                 $this->templateCache->invalidateTags(['theme', 'homepage']);
             }
             $this->recordSettingsAudit($request, 'success', $actor->id);
-            header('Location: index.php?route=/admin/settings', true, 303);
+            $location = 'index.php?route=/admin/settings' . ($scope === 'dashboard' ? '#admin-dashboard-widgets' : '');
+            header('Location: ' . $location, true, 303);
         } catch (\Throwable $exception) {
             error_log('System settings update failed: ' . $exception->getMessage());
             $this->recordSettingsAudit($request, 'failed', $actor->id);
@@ -2915,12 +2855,12 @@ final class SystemAdminModule implements ModuleInterface
 
         $actor = $this->auth->user();
         if ($actor === null || $this->settings === null) {
-            $this->publicNavigationJson(503, 'Ustawienia są chwilowo niedostępne.');
+            $this->settingsJson(503, 'Ustawienia są chwilowo niedostępne.');
             return;
         }
         if (!$this->security->validateCsrfToken($request->postString('_token'))) {
             $this->recordSettingsAudit($request, 'invalid_csrf', $actor->id);
-            $this->publicNavigationJson(403, 'Sesja wygasła. Odśwież stronę.');
+            $this->settingsJson(403, 'Sesja wygasła. Odśwież stronę.');
             return;
         }
 
@@ -2933,13 +2873,13 @@ final class SystemAdminModule implements ModuleInterface
                 $this->settings->reorderPublicNavigation($ids, $this->publicNavigation, $actor->id);
                 $this->templateCache->invalidateTags(['navigation', 'theme', 'homepage']);
                 $this->recordSettingsAudit($request, 'success', $actor->id);
-                $this->publicNavigationJson(200, 'Zapisano kolejność.', ['field' => 'reorder', 'ids' => $ids]);
+                $this->settingsJson(200, 'Zapisano kolejność.', ['field' => 'reorder', 'ids' => $ids]);
             } catch (\JsonException | \InvalidArgumentException $exception) {
-                $this->publicNavigationJson(422, 'Nieprawidłowa kolejność linków. Odśwież stronę.');
+                $this->settingsJson(422, 'Nieprawidłowa kolejność linków. Odśwież stronę.');
             } catch (\Throwable $exception) {
                 error_log('Public navigation reorder failed: ' . $exception->getMessage());
                 $this->recordSettingsAudit($request, 'failed', $actor->id);
-                $this->publicNavigationJson(500, 'Nie udało się zapisać kolejności. Spróbuj ponownie.');
+                $this->settingsJson(500, 'Nie udało się zapisać kolejności. Spróbuj ponownie.');
             }
             return;
         }
@@ -2955,23 +2895,23 @@ final class SystemAdminModule implements ModuleInterface
             ];
         }
         if (!isset($allowedLinks[$id])) {
-            $this->publicNavigationJson(404, 'Nie znaleziono linku aktywnego modułu.');
+            $this->settingsJson(404, 'Nie znaleziono linku aktywnego modułu.');
             return;
         }
         if (!in_array($field, ['main', 'footer', 'label', 'order'], true)) {
-            $this->publicNavigationJson(422, 'Nieprawidłowe pole nawigacji.');
+            $this->settingsJson(422, 'Nieprawidłowe pole nawigacji.');
             return;
         }
         if (in_array($field, ['main', 'footer'], true) && !in_array($value, ['0', '1'], true)) {
-            $this->publicNavigationJson(422, 'Nieprawidłowy stan przełącznika.');
+            $this->settingsJson(422, 'Nieprawidłowy stan przełącznika.');
             return;
         }
         if ($field === 'order' && (preg_match('/^(?:0|[1-9][0-9]{0,4})$/D', $value) !== 1 || (int) $value > 65535)) {
-            $this->publicNavigationJson(422, 'Kolejność musi mieścić się w zakresie 0–65535.');
+            $this->settingsJson(422, 'Kolejność musi mieścić się w zakresie 0–65535.');
             return;
         }
         if ($field === 'label' && strlen(trim($value)) > 80) {
-            $this->publicNavigationJson(422, 'Etykieta linku może mieć maksymalnie 80 bajtów.');
+            $this->settingsJson(422, 'Etykieta linku może mieć maksymalnie 80 bajtów.');
             return;
         }
 
@@ -2981,7 +2921,7 @@ final class SystemAdminModule implements ModuleInterface
             );
             $this->templateCache->invalidateTags(['navigation', 'theme', 'homepage']);
             $this->recordSettingsAudit($request, 'success', $actor->id);
-            $this->publicNavigationJson(200, 'Zapisano.', [
+            $this->settingsJson(200, 'Zapisano.', [
                 'id' => $id,
                 'field' => $field,
                 'value' => $updated[$field],
@@ -2989,12 +2929,12 @@ final class SystemAdminModule implements ModuleInterface
         } catch (\Throwable $exception) {
             error_log('Public navigation update failed: ' . $exception->getMessage());
             $this->recordSettingsAudit($request, 'failed', $actor->id);
-            $this->publicNavigationJson(500, 'Nie udało się zapisać zmiany. Spróbuj ponownie.');
+            $this->settingsJson(500, 'Nie udało się zapisać zmiany. Spróbuj ponownie.');
         }
     }
 
     /** @param array<string, mixed> $extra */
-    private function publicNavigationJson(int $status, string $message, array $extra = []): void
+    private function settingsJson(int $status, string $message, array $extra = []): void
     {
         http_response_code($status);
         echo json_encode(

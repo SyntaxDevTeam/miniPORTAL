@@ -215,6 +215,7 @@ CREATE TABLE IF NOT EXISTS auth_remember_tokens (
     session_version BIGINT UNSIGNED NOT NULL,
     expires_at BIGINT UNSIGNED NOT NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    identity_confirmed_at BIGINT UNSIGNED NOT NULL DEFAULT 0,
     KEY idx_auth_remember_user (user_id),
     KEY idx_auth_remember_expiry (expires_at),
     CONSTRAINT fk_auth_remember_user FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE

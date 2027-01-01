@@ -1,12 +1,12 @@
 {
   "id": "system_admin",
   "name": "System Admin i Manager Modułów",
-  "version": "2.7.1",
+  "version": "2.11.1",
   "type": "system",
   "author": "SyntaxDevTeam",
   "requires": {
     "php": ">=8.4",
-    "miniportal": ">=0.9.1",
+    "miniportal": ">=0.16.0",
     "modules": ["core_auth"]
   },
   "protected": true,

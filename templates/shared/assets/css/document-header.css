@@ -1,8 +1,20 @@
+/* Theme hero overflow clips the dropdown and its keyboard focus rings. */
+.stylebook-hero.document-header:has(.document-share[open]){
+  overflow:visible;
+  z-index:1;
+}
+.stylebook-hero.document-header:has(.document-share[open])::before,
+.stylebook-hero.document-header:has(.document-share[open])::after{
+  display:none;
+}
 .document-header-layout{display:flex;align-items:center;justify-content:space-between;gap:2rem}
 .document-header-copy{min-width:0;flex:1}.document-header-copy h1{overflow-wrap:anywhere}
 .document-header-actions{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:.65rem;position:relative;flex:0 0 auto;max-width:100%}
 .document-header .document-action{display:inline-flex;align-items:center;justify-content:center;gap:.55rem;min-height:44px;padding:.7rem 1rem;border:1px solid currentColor;border-radius:.65rem;background:transparent;color:inherit;font:inherit;font-size:.9rem;font-weight:600;text-decoration:none;cursor:pointer;white-space:nowrap;line-height:1.4;list-style:none;transition:background-color .15s}
 .document-header .document-action::-webkit-details-marker{display:none}.document-header .document-action:hover{background:rgba(128,128,128,.14)}
+.document-header .document-action[hidden]{display:none}
+.document-narration{flex-basis:100%;min-width:0;max-width:100%;width:100%}
+.document-narration[hidden]{display:none}
 .document-header .document-action:focus-visible,.document-share-menu :focus-visible{outline:3px solid currentColor;outline-offset:3px}
 .document-share{position:relative}.document-share-menu{position:absolute;right:0;top:calc(100% + .65rem);z-index:20;min-width:250px;max-width:calc(100vw - 2rem);padding:.65rem;border:1px solid #526078;border-radius:.75rem;background:#101827;color:#f4f7ff;box-shadow:0 12px 35px #0006}
 .document-share-menu>a,.document-share-menu>button{display:block;width:100%;padding:.65rem .75rem;border:0;border-radius:.35rem;background:transparent;color:inherit;text-align:left;font:inherit;text-decoration:none;cursor:pointer}.document-share-menu>a:hover,.document-share-menu>button:hover{background:#ffffff16}

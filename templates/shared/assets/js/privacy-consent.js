@@ -107,6 +107,7 @@
     }
 
     panel.hidden = true;
+    document.dispatchEvent(new Event("miniportal:cookie-consent"));
     if (saved.analytics || previous?.analytics !== saved.analytics) {
       window.location.reload();
     }

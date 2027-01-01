@@ -56,8 +56,12 @@ Options -Indexes
     RewriteRule ^ - [E=HTTP_AUTHORIZATION:%1]
 
     # Public requests may enter through index.php and template assets only.
-    RewriteRule ^(?:\.git|\.svn|\.hg)(?:/|$) - [F,L,NC]
-    RewriteRule ^(?:bin|cache|config|core|dedicated|docs|install|installer|modules|tests|theme|vendor)(?:/|$) - [F,L,NC]
+    RewriteRule ^\.(?!well-known(?:/|$)) - [F,L,NC]
+    RewriteRule ^(?:bin|cache|config|core|dedicated|deploy|docs|inspiration_sources|install|installer|modules|public|releases|tests|theme|tools|vendor)(?:/|$) - [F,L,NC]
+    # /minecraft/auth is an application route; only the plugin sources on disk are private.
+    RewriteCond %{REQUEST_FILENAME} -f [OR]
+    RewriteCond %{REQUEST_FILENAME} -d
+    RewriteRule ^minecraft(?:/|$) - [F,L,NC]
     RewriteRule ^(?:AGENTS\.md|README\.md|LICENSE|composer\.(?:json|lock)|\.env(?:\..*)?)$ - [F,L,NC]
     RewriteRule ^templates/[^/]+/(?:theme\.php|views)(?:/|$) - [F,L,NC]
 

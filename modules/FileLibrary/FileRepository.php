@@ -27,6 +27,16 @@ final class FileRepository
     {
         return $this->db->query('SELECT f.* FROM file_library_files f JOIN file_library_article_links l ON l.file_id=f.id WHERE l.article_id=:article AND f.deleted_at IS NULL ORDER BY f.original_name,f.id',[':article'=>$article])->fetchAll(PDO::FETCH_ASSOC);
     }
+    public function narration(int $article): ?array
+    {
+        $row = $this->db->query(
+            "SELECT f.* FROM file_library_files f JOIN file_library_article_links l ON l.file_id=f.id
+            WHERE l.article_id=:article AND f.deleted_at IS NULL AND LOWER(f.original_name) LIKE '%.mp3'
+            ORDER BY f.id DESC LIMIT 1",
+            [':article' => $article]
+        )->fetch(PDO::FETCH_ASSOC);
+        return $row ?: null;
+    }
     public function downloadable(int $file, int $article = 0): bool
     {
         // Optional Articles integration must be active, and the parent currently published.
@@ -46,21 +56,56 @@ final class FileRepository
     {
         return $this->db->count('modules_config',['module_id'=>'articles','status'=>'active'])>0 && $this->db->count('articles',['id'=>$id])>0;
     }
-    public function create(array $data,int $actor,callable $audit): int
+    public function create(array $data,int $actor,callable $audit,int $article = 0): int
     {
-        return $this->transaction(function()use($data,$actor,$audit){
-            $id=(int)$this->db->create('file_library_files',$data+['created_by'=>$actor,'created_at'=>gmdate('Y-m-d H:i:s')]);$audit($id);return $id;
+        return $this->transaction(function()use($data,$actor,$audit,$article){
+            if ($article > 0) {
+                $this->lockArticle($article);
+            }
+            $id=(int)$this->db->create('file_library_files',$data+['created_by'=>$actor,'created_at'=>gmdate('Y-m-d H:i:s')]);
+            if ($article > 0) {
+                $this->attach($id, $article, $data['original_name']);
+            }
+            $audit($id);
+            return $id;
         });
     }
     public function link(int $file,int $article,bool $attach,callable $audit): void
     {
         $this->transaction(function()use($file,$article,$attach,$audit){
-            if(!$this->find($file) || !$this->articleExists($article)) throw new \InvalidArgumentException('Wybierz istniejący plik i artykuł.');
+            $this->lockArticle($article);
+            $record = $this->find($file);
+            if (!$record) throw new \InvalidArgumentException('Wybierz istniejący plik.');
             $where=['file_id'=>$file,'article_id'=>$article];
-            if($attach){if(!$this->db->count('file_library_article_links',$where))$this->db->create('file_library_article_links',$where);}
+            if($attach)$this->attach($file, $article, $record['original_name']);
             else $this->db->delete('file_library_article_links',$where);
             $audit($file);
         });
+    }
+
+    private function lockArticle(int $article): void
+    {
+        $driver = $this->db->connection()->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
+        if (!$this->db->query('SELECT id FROM articles WHERE id=:id' . $lock, [':id' => $article])->fetchColumn()
+            || !$this->db->count('modules_config',['module_id'=>'articles','status'=>'active'])) {
+            throw new \InvalidArgumentException('Wybierz istniejący artykuł.');
+        }
+    }
+
+    private function attach(int $file, int $article, string $name): void
+    {
+        if (FileStore::isMp3($name)) {
+            $this->db->query(
+                "DELETE FROM file_library_article_links WHERE article_id=:article AND file_id<>:file
+                AND file_id IN (SELECT id FROM file_library_files WHERE LOWER(original_name) LIKE '%.mp3')",
+                [':article' => $article, ':file' => $file]
+            );
+        }
+        $where = ['file_id' => $file, 'article_id' => $article];
+        if (!$this->db->count('file_library_article_links', $where)) {
+            $this->db->create('file_library_article_links', $where);
+        }
     }
     public function delete(int $file,callable $audit): ?array
     {

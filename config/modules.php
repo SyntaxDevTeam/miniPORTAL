@@ -359,6 +359,15 @@ if (is_dir(dirname(__DIR__) . '/modules/SyntaxDevBot')) {
     ];
 }
 
+if (is_dir(dirname(__DIR__) . '/modules/PluginGenerator')) {
+    $moduleDefinitionsBase[] = [
+        'directory' => 'PluginGenerator',
+        'enabled' => static fn(array $services): bool => ($services['database'] ?? null) instanceof CrudApp,
+        'factory' => static fn(array $services): \SyntaxDevTeam\Cms\Modules\PluginGenerator\PluginGeneratorModule =>
+            (require dirname(__DIR__) . '/modules/PluginGenerator/factory.php')($services),
+    ];
+}
+
 if (is_dir(dirname(__DIR__) . '/modules/Exams')) {
     $moduleDefinitionsBase[] = [
         'directory' => 'Exams',
@@ -374,6 +383,23 @@ if (is_dir(dirname(__DIR__) . '/modules/DiscordIntegration')) {
         'enabled' => static fn(array $services): bool => ($services['database'] ?? null) instanceof CrudApp,
         'factory' => static fn(array $services): \SyntaxDevTeam\Cms\Modules\DiscordIntegration\DiscordIntegrationModule =>
             (require dirname(__DIR__).'/modules/DiscordIntegration/factory.php')($services),
+    ];
+}
+
+if (is_dir(dirname(__DIR__) . '/modules/RoleGenerator')) {
+    $moduleDefinitionsBase[] = [
+        'directory' => 'RoleGenerator',
+        'factory' => static fn(array $services): \SyntaxDevTeam\Cms\Modules\RoleGenerator\RoleGeneratorModule =>
+            (require dirname(__DIR__) . '/modules/RoleGenerator/factory.php')($services),
+    ];
+}
+
+if (is_dir(dirname(__DIR__) . '/modules/SshGuard')) {
+    $moduleDefinitionsBase[] = [
+        'directory' => 'SshGuard',
+        'enabled' => static fn(array $services): bool => ($services['database'] ?? null) instanceof CrudApp,
+        'factory' => static fn(array $services): \SyntaxDevTeam\Cms\Modules\SshGuard\SshGuardModule =>
+            (require dirname(__DIR__) . '/modules/SshGuard/factory.php')($services),
     ];
 }
 

@@ -3,6 +3,8 @@ CREATE TABLE article_categories (
     name VARCHAR(120) NOT NULL,
     slug VARCHAR(191) NOT NULL,
     parent_id BIGINT UNSIGNED NULL,
+    accent VARCHAR(16) NOT NULL DEFAULT '',
+    icon_url VARCHAR(500) NOT NULL DEFAULT '',
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
     CONSTRAINT fk_article_categories_parent
@@ -11,12 +13,24 @@ CREATE TABLE article_categories (
     UNIQUE KEY uq_article_categories_slug (slug)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
 
+CREATE TABLE article_series (
+    id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+    title VARCHAR(180) NOT NULL,
+    slug VARCHAR(191) NOT NULL,
+    description VARCHAR(1000) NOT NULL DEFAULT '',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY uq_article_series_slug (slug)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
 CREATE TABLE articles (
     id BIGINT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
     category_id BIGINT UNSIGNED NOT NULL,
+    series_id BIGINT UNSIGNED NULL,
+    series_position SMALLINT UNSIGNED NULL,
     title VARCHAR(180) NOT NULL,
     slug VARCHAR(191) NOT NULL,
-    summary VARCHAR(500) NOT NULL,
+    summary VARCHAR(1000) NOT NULL,
     content MEDIUMTEXT NOT NULL,
     content_format ENUM('html', 'markdown') NOT NULL DEFAULT 'html',
     language ENUM('und', 'pl', 'en') NOT NULL DEFAULT 'und',
@@ -31,7 +45,10 @@ CREATE TABLE articles (
         FOREIGN KEY (category_id) REFERENCES article_categories(id) ON DELETE RESTRICT,
     CONSTRAINT fk_articles_author
         FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT,
+    CONSTRAINT fk_articles_series
+        FOREIGN KEY (series_id) REFERENCES article_series(id) ON DELETE RESTRICT,
     UNIQUE KEY uq_articles_slug (slug),
+    UNIQUE KEY uq_articles_series_position (series_id, series_position),
     INDEX idx_articles_status_published (status, published_at),
     INDEX idx_articles_status_language_published (status, language, published_at),
     INDEX idx_articles_category_published (category_id, status, published_at),

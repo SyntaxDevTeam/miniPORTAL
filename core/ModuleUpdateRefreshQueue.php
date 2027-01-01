@@ -25,7 +25,7 @@ final class ModuleUpdateRefreshQueue
             }
 
             return $this->newJob($requestedBy);
-        }, true);
+        });
     }
 
     /** @return array<string, int|string|null>|null */
@@ -60,7 +60,7 @@ final class ModuleUpdateRefreshQueue
             $state['error'] = null;
 
             return $state;
-        }, true);
+        });
 
         return $claimed ? $state : null;
     }
@@ -85,7 +85,8 @@ final class ModuleUpdateRefreshQueue
     /** @return array<string, int|string|null> */
     public function status(): array
     {
-        return $this->withLock(static fn (array $state): array => $state, false);
+        // State is replaced atomically. Readers need neither a lock nor write access.
+        return $this->readState();
     }
 
     /** @return array<string, int|string|null> */
@@ -123,14 +124,14 @@ final class ModuleUpdateRefreshQueue
             $state['error'] = $error;
 
             return $state;
-        }, true);
+        });
     }
 
     /**
      * @param callable(array<string, int|string|null>): array<string, int|string|null> $operation
      * @return array<string, int|string|null>
      */
-    private function withLock(callable $operation, bool $write): array
+    private function withLock(callable $operation): array
     {
         $this->ensureRepository();
         $lock = fopen($this->repositoryPath . '/' . self::LOCK_FILE, 'c+');
@@ -144,7 +145,7 @@ final class ModuleUpdateRefreshQueue
         try {
             $state = $this->readState();
             $result = $operation($state);
-            if ($write && $result !== $state) {
+            if ($result !== $state) {
                 $this->writeState($result);
             }
 

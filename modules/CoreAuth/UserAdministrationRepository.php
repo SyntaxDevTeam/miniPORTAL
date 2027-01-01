@@ -452,11 +452,27 @@ final class UserAdministrationRepository
      * @param list<string> $permissions
      */
     public function saveRole(
+        User $actor,
         string $originalName,
         string $name,
         string $label,
         array $permissions,
     ): string {
+        if (!(new AuthorizationService())->allows($actor, 'roles.manage')) {
+            throw new RuntimeException('Brak uprawnienia do zarządzania rolami.');
+        }
+        $existing = $originalName !== '' ? $this->findRole($originalName) : null;
+        if ($originalName !== '' && $existing === null) {
+            throw new RuntimeException('Wybrana rola nie istnieje.');
+        }
+        if ($existing !== null && !$existing->canEdit($actor)) {
+            throw new RuntimeException('Ta rola systemowa jest chroniona.');
+        }
+
+        if ($existing?->system === true) {
+            $name = $existing->name;
+            $label = $existing->label;
+        }
         $name = strtolower(trim($name));
         $label = trim($label);
         if (preg_match('/^[a-z][a-z0-9_]{1,63}$/', $name) !== 1) {
@@ -464,10 +480,6 @@ final class UserAdministrationRepository
         }
         if ($label === '' || strlen($label) > 120) {
             throw new RuntimeException('Etykieta roli jest wymagana i może mieć maksymalnie 120 znaków.');
-        }
-        $existing = $originalName !== '' ? $this->findRole($originalName) : null;
-        if ($existing?->system === true) {
-            throw new RuntimeException('Definicje ról systemowych są zarządzane przez migracje Core.');
         }
         if (in_array('*', $permissions, true)) {
             throw new RuntimeException('Pełny dostęp jest zarezerwowany dla systemowej roli Owner.');
@@ -487,11 +499,16 @@ final class UserAdministrationRepository
                 $insert->execute([':name' => $name, ':label' => $label]);
                 $roleId = (int) $pdo->lastInsertId();
             } else {
-                $update = $pdo->prepare(
-                    'UPDATE roles SET name = :name, label = :label WHERE id = :id'
-                );
-                $update->execute([':name' => $name, ':label' => $label, ':id' => $existing->id]);
                 $roleId = $existing->id;
+                $lock = $pdo->prepare('SELECT id FROM roles WHERE id = :id AND name = :name FOR UPDATE');
+                $lock->execute([':id' => $roleId, ':name' => $existing->name]);
+                if ($lock->fetchColumn() === false) {
+                    throw new RuntimeException('Rola zmieniła się podczas edycji. Otwórz formularz ponownie.');
+                }
+                if (!$existing->system) {
+                    $update = $pdo->prepare('UPDATE roles SET name = :name, label = :label WHERE id = :id');
+                    $update->execute([':name' => $name, ':label' => $label, ':id' => $roleId]);
+                }
             }
 
             $delete = $pdo->prepare('DELETE FROM role_permissions WHERE role_id = :role_id');

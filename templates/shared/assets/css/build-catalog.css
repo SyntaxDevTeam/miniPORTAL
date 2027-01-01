@@ -1,0 +1,97 @@
+/* Build Explorer uses the Projects look (project-catalog.css) and adds only its own elements. */
+.build-catalog__hero-links,
+.build-catalog__row-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.build-catalog__hero-links { margin-block-start: 26px; }
+.build-catalog .build-catalog__secondary {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    min-height: 40px;
+    padding: 8px 16px;
+    border: 1px solid var(--wk-line);
+    border-radius: 8px;
+    color: var(--wk-text);
+    font-size: 13px;
+    font-weight: 600;
+}
+.build-catalog .build-catalog__secondary:hover { border-color: var(--wk-accent); background: var(--wk-soft); color: var(--wk-accent); }
+.build-catalog__project .build-catalog__row-actions { flex: none; margin-inline-start: auto; }
+.build-catalog .build-catalog__project h3 a:hover { color: var(--wk-accent); }
+.build-catalog__release-layout {
+    grid-template-columns: minmax(0, 1fr) minmax(18.5rem, 23rem);
+    grid-template-areas: "notes sidebar";
+}
+.build-catalog__main { grid-area: notes; display: grid; gap: 1.25rem; min-width: 0; }
+.build-catalog__release-sidebar { grid-area: sidebar; }
+.build-catalog__file { display: grid; gap: 14px; }
+.build-catalog .build-catalog__download { width: 100%; min-height: 44px; text-align: center; }
+.build-catalog__file-info { display: grid; gap: 4px; }
+.build-catalog__filename { color: var(--wk-text); font-size: 13px; font-weight: 600; }
+.build-catalog .build-catalog__compatibility h2 {
+    margin: 0 0 6px;
+    color: var(--wk-text);
+    font-size: 13px;
+    font-weight: 650;
+}
+.build-catalog .build-catalog__chips {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 5px;
+    margin: 0;
+    padding: 0;
+    list-style: none;
+}
+.build-catalog .build-catalog__chips li {
+    padding: 3px 8px;
+    border: 1px solid var(--wk-line);
+    border-radius: 6px;
+    background: var(--wk-soft);
+    color: var(--wk-text);
+    font-size: 12px;
+    line-height: 1.3;
+}
+.build-catalog .build-catalog__chips .build-catalog__platform-primary {
+    border-color: var(--wk-accent);
+    color: var(--wk-accent);
+    font-weight: 700;
+}
+.build-catalog__game-versions { font-variant-numeric: tabular-nums; }
+.build-catalog__file .build-catalog__checksum { margin-block-start: 0; }
+@media (max-width: 850px) {
+    .build-catalog__release-layout {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "sidebar" "notes";
+        gap: 20px;
+    }
+}
+.build-catalog__checksum { margin-block-start: 10px; color: var(--wk-muted); font-size: 12px; }
+.build-catalog__checksum summary,
+.build-catalog__commits summary { cursor: pointer; }
+.build-catalog__checksum code,
+.build-catalog__commits code { background: transparent; color: var(--wk-accent); }
+.build-catalog__commits ul { margin: 14px 0 0; padding-inline-start: 18px; color: var(--wk-muted); font-size: 13px; }
+.build-catalog__commits li { margin-block-end: 6px; white-space: pre-line; }
+.build-catalog__facts { margin: 0 0 14px; }
+.build-catalog__facts > div { display: flex; gap: 1rem; justify-content: space-between; padding: 9px 0; border-block-start: 1px solid var(--wk-line); font-size: 13px; }
+.build-catalog__facts dt { color: var(--wk-muted); font-weight: 400; }
+.build-catalog__facts dd { margin: 0; color: var(--wk-text); text-align: end; min-width: 0; }
+.build-catalog__form { display: flex; flex-wrap: wrap; gap: 16px; align-items: end; margin-block-end: 24px; }
+.build-catalog__form label { display: grid; flex: 1 1 11rem; gap: 6px; color: var(--wk-muted); font-size: 13px; }
+.build-catalog__form select {
+    width: 100%;
+    min-height: 42px;
+    padding: 8px 12px;
+    border: 1px solid var(--wk-line);
+    border-radius: 8px;
+    background: var(--wk-input);
+    color: var(--wk-text);
+    font: inherit;
+}
+.build-catalog__form option { background: var(--wk-bg); color: var(--wk-text); }
+.build-catalog__form select:focus-visible { outline: 2px solid var(--wk-accent); outline-offset: 2px; }
+.build-catalog .build-catalog__form button { min-height: 42px; }
+@media (max-width: 760px) {
+    .build-catalog__project { flex-wrap: wrap; }
+    .build-catalog__project .project-catalog__row-text { flex: 1 1 60%; }
+    .build-catalog__project .build-catalog__row-actions { flex: 1 0 100%; margin: 0; }
+}

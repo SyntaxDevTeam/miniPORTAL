@@ -23,6 +23,9 @@ return array (
       '20261121_article_categories.sql' => 'd5bf5655adcd98c127d166fbdc338820c8aca0eb86dcb9d7b6b26c5d717794b1',
       '20261121_article_statuses.sql' => 'e2834223f976713bb793eee2e9b955bd950aebb35570c7f0fd0b26b1b418bd3f',
       '20261121_recover_empty_article_status.sql' => 'e5fd55988f1bf0fa51e8a57f3b13bf708a5c8cb83d54a15f22bf2a807e515283',
+      '20261224_article_category_style.sql' => '0f0920b2c64504a5640106be066a88c18f90493492a3455dd7f81e2df5a55652',
+      '20261224_article_series.sql' => '9771103b89c3ec5c8a9e194ef0b2846cb66716f6b370c3b5731dd599c51a2110',
+      '20261224_article_summary.sql' => '72c4a23761da84ca3f998fd10da22dcb76ecebbc56b10e9274708d0e8925f59e',
     ),
     'core_auth' =>
     array (
@@ -34,6 +37,8 @@ return array (
       '20260801_self_service_registration.sql' => '73daf5dc84f5210ded23362625f43179bdd0a993d852fdea9f0b210e53b0e5e2',
       '20261109_user_session_version.sql' => '4ef9f436487e54f4bdc911cc7850b5e4d352f530174c92f99f070b7ea02ebaca',
       '20261117_remember_login.sql' => 'ea4e3c17d4dc7ee02d652f6da434074c44f390bf2c49dc1294e953066c54ce64',
+      '20261127_restore_article_permissions.sql' => '0f95e7207417d5862a26aecb91eeb3f8ffb175719d68440e10fd499401524862',
+      '20261228_remember_identity_confirmation.sql' => 'e56fab7c10d63f5a7106194df190144f41cd75857384f03bb649c5c0809eeeb4',
     ),
     'core_auth_policy_extension' =>
     array (

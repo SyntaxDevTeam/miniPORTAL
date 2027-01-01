@@ -20,7 +20,7 @@ final class DashboardRegistry
         $this->add($id, 'metric', $label, $description, $symbol, $provider, $permission, $order, $defaultEnabled);
     }
 
-    /** @param callable(): array{meta?:string,headers:list<string>,rows:list<list<scalar|null>>,empty?:string} $provider */
+    /** @param callable(): array{meta?:string,headers:list<string>,rows:list<list<scalar|null>>,empty?:string,action?:array{label:string,href:string}} $provider */
     public function addPanel(string $id, string $label, string $description, callable $provider, string $permission, int $order = 100, bool $defaultEnabled = true): void
     {
         $this->add($id, 'panel', $label, $description, '', $provider, $permission, $order, $defaultEnabled);
@@ -54,10 +54,10 @@ final class DashboardRegistry
     }
 
     /** @param list<string> $permissions @param array<string,bool> $settings @return list<array{label:string,value:string,symbol:string,detail:string}> */
-    public function metrics(array $permissions, array $settings): array
+    public function metrics(array $permissions, array $settings, array $order = []): array
     {
         $result = [];
-        foreach ($this->allowed($permissions) as $item) {
+        foreach ($this->allowed($permissions, $order) as $item) {
             if ($item['type'] !== 'metric' || !($settings[$item['id']] ?? $item['default_enabled'])) continue;
             try {
                 $data = ($item['provider'])();
@@ -69,15 +69,20 @@ final class DashboardRegistry
         return $result;
     }
 
-    /** @param list<string> $permissions @param array<string,bool> $settings @return list<array{label:string,meta:string,headers:list<string>,rows:list<list<scalar|null>>,empty:string}> */
-    public function panels(array $permissions, array $settings): array
+    /** @param list<string> $permissions @param array<string,bool> $settings @return list<array{label:string,meta:string,headers:list<string>,rows:list<list<scalar|null>>,empty:string,action?:array{label:string,href:string}}> */
+    public function panels(array $permissions, array $settings, array $order = []): array
     {
         $result = [];
-        foreach ($this->allowed($permissions) as $item) {
+        foreach ($this->allowed($permissions, $order) as $item) {
             if ($item['type'] !== 'panel' || !($settings[$item['id']] ?? $item['default_enabled'])) continue;
             try {
                 $data = ($item['provider'])();
-                $result[] = ['label' => $item['label'], 'meta' => (string) ($data['meta'] ?? ''), 'headers' => $data['headers'] ?? [], 'rows' => $data['rows'] ?? [], 'empty' => (string) ($data['empty'] ?? 'Brak danych.')];
+                $panel = ['label' => $item['label'], 'meta' => (string) ($data['meta'] ?? ''), 'headers' => $data['headers'] ?? [], 'rows' => $data['rows'] ?? [], 'empty' => (string) ($data['empty'] ?? 'Brak danych.')];
+                $action = $data['action'] ?? null;
+                if (is_string($action['label'] ?? null) && is_string($action['href'] ?? null)) {
+                    $panel['action'] = $action;
+                }
+                $result[] = $panel;
             } catch (\Throwable) {
                 $result[] = ['label' => $item['label'], 'meta' => 'Błąd danych', 'headers' => [], 'rows' => [], 'empty' => 'Dane modułu są chwilowo niedostępne.'];
             }
@@ -86,10 +91,12 @@ final class DashboardRegistry
     }
 
     /** @param list<string> $permissions @return list<array<string,mixed>> */
-    private function allowed(array $permissions): array
+    private function allowed(array $permissions, array $order = []): array
     {
         $items = array_values(array_filter($this->items, static fn (array $item): bool => in_array('*', $permissions, true) || in_array($item['permission'], $permissions, true)));
-        usort($items, static fn (array $a, array $b): int => [$a['order'], $a['label']] <=> [$b['order'], $b['label']]);
+        usort($items, static fn (array $a, array $b): int =>
+            [$order[$a['id']] ?? $a['order'], $a['order'], $a['label']]
+            <=> [$order[$b['id']] ?? $b['order'], $b['order'], $b['label']]);
         return $items;
     }
 }

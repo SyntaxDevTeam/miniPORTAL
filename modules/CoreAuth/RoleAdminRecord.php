@@ -18,4 +18,13 @@ final readonly class RoleAdminRecord
         public int $usersCount,
     ) {
     }
+
+    public function canEdit(User $actor): bool
+    {
+        return (new AuthorizationService())->allows($actor, 'roles.manage')
+            && (!$this->system || (
+                in_array('owner', $actor->roles, true)
+                && in_array($this->name, ['maintainer', 'editor', 'auditor', 'support'], true)
+            ));
+    }
 }

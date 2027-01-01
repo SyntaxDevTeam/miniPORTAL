@@ -37,7 +37,6 @@ final class EdgeCachePolicy
         '/account',
         '/econizer',
         '/translations',
-        '/security-demo',
         '/hosting/configure',
     ];
 

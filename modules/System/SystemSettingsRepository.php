@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace SyntaxDevTeam\Cms\Modules\System;
 
 use RuntimeException;
+use SyntaxDevTeam\Cms\Core\AdSenseSettings;
 use SyntaxDevTeam\Cms\Database\CrudApp;
 
 final class SystemSettingsRepository
@@ -199,6 +200,16 @@ final class SystemSettingsRepository
         ], $actorId);
     }
 
+    public function saveAdSenseClient(string $value, bool $waitForConsent, int $actorId): void
+    {
+        $client = AdSenseSettings::normalize($value);
+        if (trim($value) !== '' && $client === '') {
+            throw new RuntimeException('Identyfikator AdSense ma postać ca-pub- i samych cyfr.');
+        }
+
+        $this->upsertSettings([AdSenseSettings::KEY => $client, AdSenseSettings::WAIT_KEY => $waitForConsent ? '1' : '0'], $actorId);
+    }
+
     /** @param array<string, string> $settings */
     public function saveSeoSettings(array $settings, int $actorId): void
     {
@@ -373,18 +384,91 @@ final class SystemSettingsRepository
         return $settings;
     }
 
+    /** @return array<string, array{section:string,order:?int}> */
+    public function adminMenuLayout(): array
+    {
+        $layout = [];
+        foreach ($this->workspaceSetting('admin_menu_layout') as $path => $item) {
+            if (is_string($path) && is_array($item)) {
+                $layout[$path] = [
+                    'section' => is_string($item['section'] ?? null) ? $item['section'] : '',
+                    'order' => is_int($item['order'] ?? null) ? $item['order'] : null,
+                ];
+            }
+        }
+
+        return $layout;
+    }
+
+    public function saveAdminMenuLayout(array $layout, int $actorId): void
+    {
+        $this->saveWorkspaceSetting('admin_menu_layout', $layout, $actorId);
+    }
+
+    public function personalDashboard(int $userId): array
+    {
+        $preferences = $this->workspaceSetting('admin_dashboard.' . $userId);
+
+        return [
+            'visibility' => array_filter(
+                (array) ($preferences['visibility'] ?? []),
+                static fn ($value): bool => is_bool($value)
+            ),
+            'order' => array_filter(
+                (array) ($preferences['order'] ?? []),
+                static fn ($value): bool => is_int($value)
+            ),
+            'shortcuts' => array_values(array_filter(
+                (array) ($preferences['shortcuts'] ?? []),
+                'is_string'
+            )),
+        ];
+    }
+
+    public function savePersonalDashboard(array $preferences, int $actorId): void
+    {
+        $this->saveWorkspaceSetting('admin_dashboard.' . $actorId, $preferences, $actorId);
+    }
+
+    private function workspaceSetting(string $key): array
+    {
+        $row = $this->database->read('system_settings', ['setting_value'], ['setting_key' => $key])[0] ?? [];
+        $value = json_decode((string) ($row['setting_value'] ?? ''), true);
+
+        return is_array($value) ? $value : [];
+    }
+
+    private function saveWorkspaceSetting(string $key, array $value, int $actorId): void
+    {
+        $this->upsertSettings([
+            $key => json_encode($value, JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+        ], $actorId);
+    }
+
     /** @param array<string, bool> $settings */
     public function saveDashboardWidgetSettings(array $settings, int $actorId): void
     {
         $clean = [];
         foreach ($settings as $id => $enabled) {
-            if (preg_match('/^[a-z][a-z0-9_.-]{1,95}$/', $id) === 1) {
+            if (is_string($id) && preg_match('/^[a-z][a-z0-9_.-]{1,95}$/D', $id) === 1) {
                 $clean[$id] = (bool) $enabled;
             }
         }
-        $this->upsertSettings([
-            'dashboard_widgets' => json_encode($clean, JSON_THROW_ON_ERROR),
-        ], $actorId);
+        if ($clean === []) {
+            return;
+        }
+
+        // The merge happens under the unique key lock, including the first write from two tabs.
+        $statement = $this->database->connection()->pdo->prepare(
+            "INSERT INTO system_settings (setting_key, setting_value, updated_by) VALUES ('dashboard_widgets', :patch, :actor) "
+            . "ON DUPLICATE KEY UPDATE setting_value = "
+            . "JSON_MERGE_PATCH(IF(JSON_VALID(setting_value), setting_value, '{}'), VALUES(setting_value)), "
+            . "updated_by = VALUES(updated_by), updated_at = CURRENT_TIMESTAMP"
+        );
+        $statement->execute([
+            ':patch' => json_encode($clean, JSON_THROW_ON_ERROR),
+            ':actor' => $actorId,
+        ]);
     }
 
     /**

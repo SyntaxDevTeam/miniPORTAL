@@ -12,6 +12,8 @@ use SyntaxDevTeam\Cms\Core\Router;
 use SyntaxDevTeam\Cms\Core\Security;
 use SyntaxDevTeam\Cms\Core\SeoIndex;
 use SyntaxDevTeam\Cms\Core\SeoProviderInterface;
+use SyntaxDevTeam\Cms\Core\PublicAnalyticsThemeInterface;
+use SyntaxDevTeam\Cms\Core\PublicLanguage;
 use SyntaxDevTeam\Cms\Core\ThemeInterface;
 use SyntaxDevTeam\Cms\Core\HomepageDefaultsProviderInterface;
 use SyntaxDevTeam\Cms\Core\TemplateCacheInterface;
@@ -47,6 +49,20 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
 
     public function registerHooks(\SyntaxDevTeam\Cms\Core\HookRegistry $hooks): void
     {
+        $hooks->addFilter(\SyntaxDevTeam\Cms\Core\PublicSearch::HOOK, function (array $groups, \SyntaxDevTeam\Cms\Core\PublicSearch $search): array {
+            // Pages of catalogued projects are already found as projects.
+            $catalogUrls = $this->projectCatalogUrls();
+            $pages = array_filter($this->pages->published(), static fn (Page $page): bool => !isset($catalogUrls[$page->id]));
+            $groups[] = $search->group($search->label('Strony', 'Pages'), array_map(static fn (Page $page): array => [
+                'title' => $page->title,
+                'summary' => $page->summary,
+                'content' => $page->content,
+                'href' => '/p/' . rawurlencode($page->slug),
+                'language' => PublicLanguage::detect($page->title . "\n" . $page->content),
+            ], $pages));
+
+            return $groups;
+        });
         $hooks->addFilter('homepage.sections', function (array $sections): array {
             $linked = false;
             foreach ($sections as $section) foreach ($section['items'] ?? [] as $item) {
@@ -64,7 +80,7 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
 
     public function version(): string
     {
-        return '1.8.1';
+        return '1.9.0';
     }
 
     public function dependencies(): array
@@ -238,8 +254,9 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
             'weekly',
             'WebSite'
         );
+        $catalogUrls = $this->projectCatalogUrls();
         foreach ($this->pages->published() as $page) {
-            if (!$this->isIndexablePage($page)) {
+            if (isset($catalogUrls[$page->id]) || !$this->isIndexablePage($page)) {
                 continue;
             }
 
@@ -1455,6 +1472,12 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
             return;
         }
 
+        $catalogUrl = $this->projectCatalogUrls()[$page->id] ?? null;
+        if ($catalogUrl !== null) {
+            header('Location: ' . $catalogUrl, true, 302);
+            return;
+        }
+
         echo $this->cachedPublic(
             'page:' . $page->slug,
             fn (): string => $this->capture(fn () => $this->renderPage($page)),
@@ -1462,8 +1485,20 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
         );
     }
 
+    /** @return array<int, string> */
+    private function projectCatalogUrls(): array
+    {
+        return $this->hooks?->applyFilters('pages.project_catalog_urls', []) ?? [];
+    }
+
     private function renderPage(Page $page): void
     {
+        if ($this->theme instanceof PublicAnalyticsThemeInterface) {
+            $this->theme->set_public_analytics(true);
+        }
+        if (method_exists($this->theme, 'set_page_language')) {
+            $this->theme->set_page_language(PublicLanguage::detect($page->title . "\n" . $page->content));
+        }
         $this->theme->render_public_page(
             $page->title,
             $page->content,
@@ -1478,19 +1513,26 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
 
     private function renderPublicPages(): void
     {
+        $catalogUrls = $this->projectCatalogUrls();
         echo $this->cachedPublic(
-            'pages:index',
-            function (): string {
-                $pages = $this->pages->published();
+            'pages:index:' . hash('sha256', serialize($catalogUrls)),
+            function () use ($catalogUrls): string {
+                $pages = array_filter(
+                    $this->pages->published(),
+                    static fn (Page $page): bool => !isset($catalogUrls[$page->id]),
+                );
                 return $this->capture(function () use ($pages): void {
+        if ($this->theme instanceof PublicAnalyticsThemeInterface) {
+            $this->theme->set_public_analytics(true);
+        }
         $this->theme->start_page(
             'Pages - SyntaxDevTeam',
-            'Projects, information and documents from SyntaxDevTeam.',
+            'Information and documents from SyntaxDevTeam.',
             false
         );
         $this->theme->start_header(
             'Pages',
-            'Project descriptions, additional information and legal documents.',
+            'General information and legal documents.',
             'SyntaxDevTeam / Pages'
         );
         $this->theme->end_header();

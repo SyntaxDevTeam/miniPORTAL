@@ -108,7 +108,7 @@
       || !table.tHead
       || table.tBodies.length === 0
       || table.querySelector(
-        "thead .admin-table-sort, thead .database-history-sort, thead a[href*='sort=']"
+        "thead .admin-table-sort, thead a[href*='sort=']"
       )
     ) {
       return;

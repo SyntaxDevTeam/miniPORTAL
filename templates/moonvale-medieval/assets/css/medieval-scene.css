@@ -1,0 +1,471 @@
+.home-hero {
+  --scene-rgb: 155 195 249;
+  --crest-metal: #d2be94;
+  padding-top: 68px;
+  background: #080f1c;
+  border-bottom-color: #98bde775;
+}
+
+.home-hero[data-medieval-view=survival] { --scene-rgb: 157 212 202; }
+.home-hero[data-medieval-view=economy] { --scene-rgb: 222 194 146; }
+.home-hero[data-medieval-view=horses] { --scene-rgb: 158 214 233; }
+.home-hero[data-medieval-view=pvp] { --scene-rgb: 191 186 255; }
+.home-hero .eq-hero-layout { min-height: clamp(480px, 40vw, 650px); }
+.home-hero .eq-hero-copy { width: min(45rem, 62%); }
+.home-hero .home-title {
+  text-shadow: 0 3px 13px #030810cc, 0 12px 62px #031725d4;
+}
+.home-hero .eq-title-accent {
+  color: #b7d7ff !important;
+  text-shadow: 0 2px 12px #101b29, 0 0 45px #82bafa45;
+}
+.home-hero .home-lead { text-shadow: 0 2px 13px #030810; }
+.hero-actions .btn-primary {
+  background: linear-gradient(150deg, #ecf5ff, #a5c6f1 58%, #83a6d4);
+  border-color: #e8eff8;
+  box-shadow: 0 0 26px #75a8f35c, inset 0 0 0 3px #edf4ff2a;
+  transition: translate .24s ease, box-shadow .24s ease;
+}
+.hero-actions .btn-primary:hover,
+.hero-actions .btn-primary:focus-visible {
+  translate: 0 -3px;
+  box-shadow: 0 0 38px #8abaff8a;
+}
+
+.medieval-stage {
+  position: absolute;
+  inset: 68px 0 0;
+  z-index: -1;
+  overflow: hidden;
+  background: #080f1c;
+  pointer-events: none;
+}
+.medieval-stage::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background:
+    linear-gradient(0deg, #080f1c 2%, #080f1ce8 12%, #080f1c22 49%, transparent 68%),
+    linear-gradient(90deg, #070e1bee, #080f1cbd 27%, #080f1c42 56%, transparent 83%);
+}
+.medieval-depth {
+  position: absolute;
+  inset: -2%;
+  transform: translate3d(var(--medieval-x, 0px), var(--medieval-y, 0px), 0);
+  transition: transform .34s ease-out;
+}
+.medieval-landscape {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity .8s ease;
+}
+.medieval-landscape.is-active { opacity: 1; z-index: 1; }
+.medieval-landscape img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: 70% 36%;
+  transform: scale(1.02);
+}
+.medieval-landscape img { filter: saturate(.81) brightness(.88); }
+.medieval-landscape[data-medieval-layer=horses] img { filter: saturate(.88) brightness(.84); }
+.medieval-landscape.is-active img {
+  animation: medieval-landscape-drift 28s ease-in-out infinite alternate;
+}
+@keyframes medieval-landscape-drift {
+  to { transform: scale(1.085) translate(-.55%, .4%); }
+}
+
+.medieval-mist {
+  position: absolute;
+  inset: 33% -12% 12%;
+  background:
+    radial-gradient(ellipse at 62% 77%, rgb(var(--scene-rgb) / .25), transparent 45%),
+    radial-gradient(ellipse at 84% 49%, #c8dded24, transparent 42%),
+    radial-gradient(ellipse at 23% 77%, #80a9dc24, transparent 48%);
+  animation: medieval-mist-drift 13s ease-in-out infinite alternate;
+}
+@keyframes medieval-mist-drift {
+  from { transform: translate(-5%, 4%) scaleX(.98); opacity: .56; }
+  to { transform: translate(4%, -4%) scaleX(1.1); opacity: .92; }
+}
+
+.medieval-embers {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  overflow: hidden;
+  mask-image: radial-gradient(ellipse at 72% 51%, #000 15%, #0008 42%, transparent 75%);
+}
+.medieval-embers::before, .medieval-embers::after {
+  content: "";
+  position: absolute;
+  inset: -15% -3%;
+  background-image:
+    radial-gradient(circle at 17% 31%, #d6e9ff 0 1px, #89bdf263 2px, transparent 4px),
+    radial-gradient(circle at 63% 59%, #f9deab 0 1px, #c89a7259 2px, transparent 5px),
+    radial-gradient(circle at 92% 79%, #c5e3ff 0 1px, transparent 3px);
+  background-size: 177px 163px, 231px 193px, 281px 229px;
+  animation: medieval-embers-rise 15s linear infinite;
+}
+.medieval-embers::after {
+  animation-delay: -7s;
+  background-position: 67px 38px, 19px 87px, 101px 114px;
+}
+@keyframes medieval-embers-rise {
+  0% { transform: translate3d(3%, 8%, 0); opacity: 0; }
+  20%, 75% { opacity: .75; }
+  100% { transform: translate3d(-3%, -10%, 0); opacity: 0; }
+}
+
+.medieval-crest {
+  position: absolute;
+  z-index: 1;
+  top: clamp(45px, 9.4vw, 165px);
+  right: max(8%, calc((100% - 1160px) / 2));
+  width: clamp(200px, 24vw, 358px);
+  aspect-ratio: 1;
+  isolation: isolate;
+  transform: translate3d(calc(var(--medieval-x, 0px) * -1.35), calc(var(--medieval-y, 0px) * -1.35), 0);
+  transition: transform .28s ease;
+}
+.medieval-crest-shields {
+  position: absolute;
+  inset: 13%;
+  animation: medieval-crest-sway 7.5s ease-in-out infinite;
+}
+.medieval-crest-shields img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  filter: drop-shadow(0 12px 16px #010814) drop-shadow(0 0 23px #a0d2ff4a);
+  opacity: 0;
+  transition: opacity .45s ease;
+}
+.medieval-crest-shields img.is-active { opacity: 1; }
+@keyframes medieval-crest-sway {
+  50% { transform: translateY(-9px); }
+}
+.medieval-crest::before, .medieval-crest-ring {
+  position: absolute;
+  inset: 4%;
+  border-radius: 50%;
+}
+.medieval-crest::before {
+  content: "";
+  background: radial-gradient(circle, #19395685 12%, rgb(var(--scene-rgb) / .2) 52%, transparent 70%);
+  box-shadow: 0 0 60px #4893e027, inset 0 0 44px #83baf51a;
+  animation: medieval-halo 8s ease-in-out infinite alternate;
+}
+@keyframes medieval-halo {
+  from { opacity: .56; }
+  to { opacity: 1; }
+}
+.medieval-crest-ring {
+  border: 1px solid #a4cafd9e;
+  outline: 1px solid #decba64a;
+  outline-offset: 6px;
+  background: repeating-conic-gradient(from 3deg, #c8dfec94 0 1deg, transparent 1deg 15deg) border-box;
+  mask-image: radial-gradient(farthest-side, transparent calc(100% - 6px), #000 calc(100% - 5px));
+  animation: medieval-orbit 42s linear infinite;
+}
+@keyframes medieval-orbit {
+  to { rotate: 1turn; }
+}
+.medieval-scene-light {
+  position: absolute;
+  z-index: 2;
+  inset: 0;
+  opacity: 0;
+  background: linear-gradient(113deg, transparent 34%, rgb(var(--scene-rgb) / .34) 50%, transparent 67%);
+}
+
+.medieval-weather {
+  --weather-size: 151px 137px;
+  --weather-end: translate3d(-45px, -65px, 0);
+  position: absolute;
+  inset: -11%;
+  opacity: .62;
+  background-size: var(--weather-size);
+  mask-image: radial-gradient(ellipse at 73% 44%, #000 6%, #000c 35%, transparent 68%);
+  animation: medieval-weather-drift 9s linear infinite alternate;
+}
+.medieval-stage[data-medieval-scene=clans] .medieval-weather {
+  background: conic-gradient(from 18deg at 72% -3%, transparent 0deg 148deg, #b8d9ff38 150deg, transparent 159deg 182deg, #bcdaff19 185deg, transparent 194deg);
+  animation-duration: 14s;
+}
+.medieval-stage[data-medieval-scene=survival] .medieval-weather {
+  background-image: radial-gradient(circle at 25% 40%, #d1ffd7 0 1px, #94ed9370 2px, transparent 5px);
+}
+.medieval-stage[data-medieval-scene=horses] .medieval-weather {
+  background-image: radial-gradient(circle at 78% 74%, #eadebc80 0 1px, #edcfad2a 2px, transparent 6px);
+  mask-image: radial-gradient(ellipse at 72% 69%, #000 3%, transparent 60%);
+}
+.medieval-stage[data-medieval-scene=economy] .medieval-weather {
+  background-image: radial-gradient(circle at 18% 82%, #ffde9b 0 1px, #e7ac5c79 2px, transparent 5px);
+}
+.medieval-stage[data-medieval-scene=pvp] .medieval-weather {
+  --weather-size: 31px 77px;
+  --weather-end: translate3d(-46px, 114px, 0);
+  background-image: radial-gradient(ellipse 1px 18px at 40% 65%, #b1d0fc7d, transparent);
+  animation-duration: 2.1s;
+  animation-direction: normal;
+}
+@keyframes medieval-weather-drift {
+  from { opacity: .36; }
+  50% { opacity: .74; }
+  to { transform: var(--weather-end); opacity: .36; }
+}
+
+.home-hero .eq-hero-copy > :is(.eyebrow, h1, .home-lead, .hero-actions) {
+  animation: medieval-copy-in .72s ease-out both;
+}
+.home-hero .eq-hero-copy h1 { animation-delay: .09s; }
+.home-hero .eq-hero-copy .home-lead { animation-delay: .19s; }
+.home-hero .eq-hero-copy .hero-actions { animation-delay: .25s; }
+@keyframes medieval-copy-in {
+  from { opacity: .2; translate: 0 16px; }
+  to { opacity: 1; translate: 0 0; }
+
+}
+
+.medieval-gateway {
+  position: relative;
+  z-index: 3;
+  margin: 0 0 1.25rem;
+  padding: clamp(1.1rem, 2vw, 1.65rem);
+  background: linear-gradient(115deg, #0b182aee, #132944e6 53%, #0a1424ed);
+  border: 1px solid #82aad172;
+  border-top-color: rgb(var(--scene-rgb) / .65);
+  border-radius: 9px;
+  box-shadow: inset 0 1px 0 #d6eaff45, inset 0 1px 22px #99bde327, 0 18px 45px #0005;
+}
+.medieval-gateway::before {
+  content: "";
+  position: absolute;
+  top: -1px;
+  left: 50%;
+  width: min(25vw, 260px);
+  height: 1px;
+  background: linear-gradient(90deg, transparent, rgb(var(--scene-rgb)), transparent);
+  transform: translateX(-50%);
+  box-shadow: 0 0 16px rgb(var(--scene-rgb) / .66);
+}
+.medieval-gateway-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: .65rem;
+  margin: 0 0 .9rem;
+}
+.medieval-gateway-header h2 {
+  margin: 0;
+  color: #f2f6ff;
+  font: 400 clamp(1.25rem, 2.5vw, 1.7rem)/1.2 var(--mv-display);
+}
+.medieval-motion {
+  display: inline-flex;
+  gap: .5rem;
+  align-items: center;
+  padding: 0 .7rem;
+  min-height: 40px;
+  color: #ccdff8;
+  font-size: .75rem;
+  background: #101b2a;
+  border: 1px solid #7294b869;
+  border-radius: 5px;
+}
+.medieval-motion:hover,
+.medieval-motion.is-paused { background: #294665; border-color: #b8d8ff; }
+.medieval-motion span[aria-hidden] {
+  width: 9px;
+  height: 10px;
+  border-inline: 2px solid currentColor;
+}
+.medieval-motion.is-paused span[aria-hidden] {
+  border: 0;
+  background: currentColor;
+  clip-path: polygon(0 0, 100% 50%, 0 100%);
+}
+.medieval-gateway-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  align-items: center;
+  gap: clamp(1rem, 2.5vw, 2.3rem);
+}
+.medieval-chapters {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: .65rem;
+}
+.medieval-gateway [hidden] { display: none !important; }
+.medieval-gateway-body:has(.medieval-chapters[hidden]) { grid-template-columns: minmax(0, 1fr); }
+.medieval-chapter {
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  align-items: end;
+  padding: .65rem .8rem;
+  min-height: 76px;
+  overflow: hidden;
+  text-align: left;
+  color: #f4f8ff;
+  background: #142a42;
+  border: 1px solid #83a8d15c;
+  border-radius: 5px;
+  transition: border-color .28s ease, translate .28s ease, box-shadow .28s ease;
+}
+.medieval-chapter img, .medieval-chapter::before {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.medieval-chapter img {
+  object-fit: cover;
+  opacity: .63;
+  transition: opacity .28s ease;
+}
+.medieval-chapter::before {
+  content: "";
+  z-index: 0;
+  background: linear-gradient(0deg, #061220f5, #0b182b17 83%);
+}
+.medieval-chapter span {
+  position: relative;
+  font: 600 1.03rem/1.2 var(--mv-display);
+  text-shadow: 0 1px 4px #000;
+}
+.medieval-chapter:hover { translate: 0 -3px; }
+.medieval-chapter:hover img, .medieval-chapter[aria-pressed=true] img { opacity: 1; }
+.medieval-chapter[aria-pressed=true] {
+  border-color: rgb(var(--scene-rgb));
+  box-shadow: 0 0 15px rgb(var(--scene-rgb) / .32);
+}
+.medieval-chapter-descriptions {
+  min-width: 0;
+  padding: .3rem 0 .3rem 1.2rem;
+  border-left: 1px solid rgb(var(--scene-rgb) / .65);
+}
+.medieval-chapter-descriptions h3 {
+  margin: 0 0 .35rem;
+  color: #f0f6ff;
+  font: 400 clamp(1.12rem, 2.1vw, 1.55rem)/1.18 var(--mv-display);
+  overflow-wrap: anywhere;
+}
+.medieval-chapter-descriptions p {
+  margin: 0;
+  color: #c4d4e8;
+  font-size: .88rem;
+  line-height: 1.55;
+}
+
+.home-section .managed-card {
+  isolation: isolate;
+  background:
+    radial-gradient(ellipse at 92% 0, #b5d4f438, transparent 65%),
+    linear-gradient(150deg, #203853, #101b2b 75%);
+  box-shadow: inset 0 1px 0 #d1e3ff36, 0 14px 32px #0309165c;
+  transition: transform .3s ease, box-shadow .3s ease, border-color .3s ease;
+}
+.home-section .managed-card:hover,
+.home-section .managed-card:focus-within {
+  transform: translateY(-5px);
+  border-color: #a3c9f7;
+  box-shadow: 0 16px 36px #03091699, 0 0 26px #507dc04a;
+}
+.home-section:nth-of-type(odd) {
+  background: linear-gradient(145deg, #14243b, #0c1523 75%);
+}
+
+body:has(.home-hero:not([data-medieval-paused]) .medieval-stage)
+.managed-home-section[data-medieval-entered] > .container::before {
+  content: "";
+  position: absolute;
+  inset: -1rem var(--bs-gutter-x, 1.5rem) auto;
+  height: 1px;
+  pointer-events: none;
+  background: linear-gradient(90deg, transparent 12%, #c6e1ff 50%, transparent 88%);
+  box-shadow: 0 0 12px #86b7efb3;
+  animation: medieval-section-glint 1.2s ease-out both;
+}
+@keyframes medieval-section-glint {
+  from { opacity: 0; scale: .25 1; }
+  30% { opacity: .8; }
+  to { opacity: 0; scale: 1 1; }
+}
+
+/* Cards enter in their reading order. */
+body:has(.home-hero:not([data-medieval-paused]) .medieval-stage)
+.managed-home-section[data-medieval-entered] .managed-card {
+  animation: medieval-card-entry .68s ease-out both;
+}
+body:has(.home-hero:not([data-medieval-paused]) .medieval-stage)
+.managed-home-section[data-medieval-entered] .managed-card:nth-child(3n+2) { animation-delay: .12s; }
+body:has(.home-hero:not([data-medieval-paused]) .medieval-stage)
+.managed-home-section[data-medieval-entered] .managed-card:nth-child(3n) { animation-delay: .23s; }
+@keyframes medieval-card-entry {
+  from { translate: 0 18px; opacity: .45; }
+  to { translate: 0 0; opacity: 1; }
+}
+
+@media (max-width: 991px) {
+  .medieval-gateway-body { grid-template-columns: minmax(0, 1fr); gap: .9rem; }
+}
+
+@media (max-width: 767px) {
+  .home-hero { padding-top: 0; }
+  .home-hero > .container { padding-bottom: .7rem !important; }
+  .home-hero .eq-hero-layout { min-height: 0; }
+  .home-hero .eq-hero-copy { width: 100%; padding: 15rem 0 1.4rem; }
+  .medieval-stage { top: 67px; height: 20rem; }
+  .medieval-stage::after {
+    background: linear-gradient(0deg, #080f1c 0%, #080f1ce6 14%, #080f1c39 54%, transparent 78%);
+  }
+  .medieval-landscape img { object-position: 50% 38%; }
+  .medieval-crest { top: 18px; right: 7%; width: clamp(104px, 28vw, 160px); }
+  .medieval-crest-ring { outline-offset: 3px; }
+  .medieval-gateway { margin-bottom: .7rem; }
+  .medieval-gateway-header { margin-bottom: .65rem; }
+  .medieval-chapters { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: .42rem; }
+  .medieval-chapter { grid-column: span 2; min-height: 61px; padding: .45rem; }
+  .medieval-chapter:nth-child(n+4) { grid-column: span 3; }
+  .medieval-chapter span { font-size: .95rem; }
+  .medieval-chapter-descriptions { padding-left: .75rem; }
+  .medieval-chapter-descriptions p { font-size: .82rem; }
+}
+@media (max-width: 375px) {
+  .medieval-gateway { padding: .85rem; }
+  .medieval-gateway-header h2 { font-size: 1.14rem; }
+  .medieval-motion { padding: 0 .45rem; font-size: .68rem; gap: .35rem; }
+  .medieval-chapter span { font-size: .83rem; }
+}
+
+.home-hero[data-medieval-paused] .eq-hero-copy > * { animation: none; }
+.home-hero[data-medieval-paused] .medieval-stage *,
+.home-hero[data-medieval-paused] .medieval-stage *::before,
+.home-hero[data-medieval-paused] .medieval-stage *::after,
+.medieval-stage[data-medieval-offscreen] *,
+.medieval-stage[data-medieval-offscreen] *::before,
+.medieval-stage[data-medieval-offscreen] *::after {
+  animation-play-state: paused;
+}
+.home-hero[data-medieval-paused] :is(.medieval-depth, .medieval-landscape, .medieval-crest, .medieval-crest-shields img, .medieval-chapter, .medieval-chapter img, .hero-actions .btn) {
+  transition: none;
+}
+body:has(.home-hero[data-medieval-paused]) .home-section .eq-reveal {
+  opacity: 1;
+  transform: none;
+  transition: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .medieval-stage *, .medieval-stage *::before, .medieval-stage *::after {
+    animation: none;
+    transition: none;
+  }
+}

@@ -23,6 +23,7 @@ trait AdminCatalogComponentsTrait
         string $csrfToken,
         array $hiddenFields = [],
         array $sorts = [],
+        bool $offerUnverifiedVersion = false,
     ): void {
         echo '<div class="admin-catalog" data-admin-catalog>';
         echo '<nav class="admin-catalog-sources" aria-label="Źródło pluginów">';
@@ -71,7 +72,7 @@ trait AdminCatalogComponentsTrait
                 if ($currentGroup !== '') echo '</div>';
                 if ($group === 'unverified') {
                     echo '<section class="admin-catalog-compatibility-warning"><h2>Może działać — zgodność niepotwierdzona</h2>';
-                    echo '<p>Autor nie oznaczył najnowszego wydania jako zgodnego z bieżącą wersją i silnikiem serwera. Instalujesz je świadomie i na własne ryzyko.</p>';
+                    echo '<p>Wybór w tej sekcji dopuszcza wydanie dla tego silnika bez potwierdzonej zgodności z wersją Minecraft.</p>';
                     echo '<div class="admin-catalog-grid">';
                 }
                 $currentGroup = $group;
@@ -114,7 +115,11 @@ trait AdminCatalogComponentsTrait
             echo '</div></article>';
         }
         echo $currentGroup === 'unverified' ? '</div></section>' : '</div>';
-        echo '<div class="admin-catalog-submit"><button class="btn btn-primary" type="submit">';
+        echo '<div class="admin-catalog-submit gap-3 flex-wrap">';
+        if ($offerUnverifiedVersion) {
+            $this->renderUnverifiedVersionOption();
+        }
+        echo '<button class="btn btn-primary" type="submit">';
         echo 'Zainstaluj wybrane</button></div></form></div>';
     }
 
@@ -202,6 +207,9 @@ trait AdminCatalogComponentsTrait
                         echo $this->catalogEscape((string) ($item['update_value'] ?? '')) . '">';
                     }
                     if ($item['update_required'] ?? true) {
+                        if ($item['allow_unverified_version'] ?? false) {
+                            $this->renderUnverifiedVersionOption();
+                        }
                         echo '<button class="btn btn-sm btn-outline-primary" type="submit">Aktualizuj</button>';
                     }
                     if ($item['force_update'] ?? false) {
@@ -221,6 +229,12 @@ trait AdminCatalogComponentsTrait
             echo '</section>';
         }
         echo '</div></div></div></div>';
+    }
+
+    private function renderUnverifiedVersionOption(): void
+    {
+        echo '<label class="d-flex align-items-start gap-2 small"><input class="form-check-input flex-shrink-0" type="checkbox" name="allow_unverified_version" value="1"> ';
+        echo 'Dopuść JAR bez potwierdzonej zgodności z wersją Minecraft</label>';
     }
 
     private function catalogEscape(string $value): string

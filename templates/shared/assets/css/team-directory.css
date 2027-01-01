@@ -1,0 +1,77 @@
+/* Extends the Projects catalog (project-catalog.css on .wiki-v2) with team-only elements. */
+.team-directory .wiki-directory-hero { margin-block-end: clamp(1.5rem, 4vw, 2.5rem); }
+.team-directory .team-directory__avatar { border-radius: 50%; }
+.team-directory .team-directory__avatar img { object-fit: cover; }
+
+.team-directory__role {
+    color: var(--wk-muted);
+    font: 600 11px/1.5 ui-monospace, monospace;
+    letter-spacing: .12em;
+    text-transform: uppercase;
+}
+.team-directory .project-catalog__title .team-directory__role { font-size: 11px; }
+.team-directory__tags { margin-block-start: 10px; }
+.team-directory__more { color: var(--wk-muted); font-size: 12px; }
+
+.team-directory__cta { gap: 10px; }
+.team-directory .team-directory__button--secondary {
+    border: 1px solid var(--wk-line);
+    background: transparent;
+    color: var(--wk-text);
+}
+.team-directory .team-directory__button--secondary:hover { background: var(--wk-soft); }
+
+.team-directory__content > h2 { margin-block-start: 28px; }
+.team-directory__content > h2:first-child { margin-block-start: 0; }
+.team-directory__work { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.team-directory__work li {
+    position: relative;
+    padding-inline-start: 20px;
+    color: var(--wk-muted);
+}
+.team-directory__work li::before {
+    position: absolute;
+    inset-block-start: .7em;
+    inset-inline-start: 2px;
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: var(--wk-accent);
+    content: "";
+}
+
+.team-directory__skills {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, 14rem), 1fr));
+    gap: 14px 24px;
+}
+.team-directory__skill > div { display: flex; gap: 1rem; justify-content: space-between; margin-block-end: 6px; font-size: 13px; }
+.team-directory__skill span { color: var(--wk-muted); font-family: ui-monospace, monospace; font-size: 12px; }
+.team-directory__skill meter {
+    display: block;
+    width: 100%;
+    height: 6px;
+    border: 0;
+    border-radius: 999px;
+    background: var(--wk-soft);
+    -webkit-appearance: none;
+    appearance: none;
+}
+.team-directory__skill meter::-webkit-meter-bar { height: 6px; border: 0; border-radius: 999px; background: var(--wk-soft); }
+.team-directory__skill meter::-webkit-meter-optimum-value { border-radius: 999px; background: var(--wk-accent); }
+.team-directory__skill meter::-moz-meter-bar { border-radius: 999px; background: var(--wk-accent); }
+
+.team-directory__projects .project-catalog__version h3 { margin-block-start: 0; }
+.team-directory__projects .project-catalog__version:first-child { border-block-start: 0; padding-block-start: 4px; }
+
+.team-directory .team-directory__contact {
+    display: flex;
+    gap: 1rem;
+    justify-content: space-between;
+    margin: 0;
+    padding: 10px 0;
+    border-block-start: 1px solid var(--wk-line);
+    font-size: 13px;
+}
+.team-directory__contact span { flex: none; color: var(--wk-muted); }
+.team-directory__contact strong { color: var(--wk-text); font-weight: 600; overflow-wrap: anywhere; }

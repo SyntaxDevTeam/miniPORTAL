@@ -55,9 +55,45 @@
             },
             onFailure: showError,
         });
-        window.addEventListener('hashchange', () => {
-            if (!window.location.hash.startsWith('#/')) return;
-            try { ui.layoutActions.parseDeepLinkHash(decodeURIComponent(window.location.hash)); } catch { /* Ignore malformed fragment links. */ }
+        // Swagger only follows a deep link once, during its first render. These links must work every time.
+        const tags = new Map((spec.tags || []).map(tag => [tag.name, true]));
+        const frame = () => new Promise(resolve => window.requestAnimationFrame(() => window.requestAnimationFrame(resolve)));
+        const open = async hash => {
+            let parts;
+            try {
+                parts = decodeURIComponent(hash).replace(/^#\//, '').split('/');
+            } catch {
+                return;
+            }
+            const [tag, operation] = parts;
+            if (!tag || (tags.size > 0 && !tags.has(tag))) return;
+            // A search can hide the target, so it is cleared first.
+            if (ui.layoutSelectors.currentFilter() !== true) ui.layoutActions.updateFilter('');
+            ui.layoutActions.show(['operations-tag', tag], true);
+            if (operation) ui.layoutActions.show(['operations', tag, operation], true);
+            await frame();
+            const swagger = root.querySelector('#api-reference-swagger');
+            const target = operation
+                ? [...swagger.querySelectorAll('.opblock')].find(node => node.id.endsWith('-' + operation))
+                : [...swagger.querySelectorAll('.opblock-tag')].find(node => node.dataset.tag === tag)?.closest('.opblock-tag-section');
+            if (!target) return;
+            const calm = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+            target.scrollIntoView({block: 'start', behavior: calm ? 'auto' : 'smooth'});
+            target.querySelector('.opblock-tag, .opblock-summary-control')?.focus({preventScroll: true});
+            root.querySelectorAll('.api-reference__resources a').forEach(link => {
+                const active = decodeURIComponent(link.hash) === '#/' + tag;
+                if (active) link.setAttribute('aria-current', 'true'); else link.removeAttribute('aria-current');
+            });
+        };
+        root.addEventListener('click', event => {
+            const link = event.target.closest('a[href^="#/"]');
+            if (!link || link.closest('.swagger-ui') || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            window.history.pushState(null, '', link.hash);
+            open(link.hash);
+        });
+        window.addEventListener('popstate', () => {
+            if (window.location.hash.startsWith('#/')) open(window.location.hash);
         });
     } catch {
         showError();

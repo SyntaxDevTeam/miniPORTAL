@@ -9,6 +9,8 @@ final class MarkdownRenderer
     private const HTML_TAG = '~</?[a-z][a-z0-9]*(?:\s+(?:[^\x22\x27<>]|\x22[^\x22]*\x22|\x27[^\x27]*\x27)*)?\s*/?>~i';
     private const HTML_BLOCK = '~^ {0,3}</?(?:p|div|h[1-6]|ul|ol|li|blockquote|table|thead|tbody|tfoot|tr|th|td|pre|hr|details|summary|script|style|iframe|object|embed|svg|math)\b~i';
 
+    public function __construct(private readonly bool $allowHtml = true) {}
+
     public function render(string $markdown): string
     {
         $lines = preg_split('/\R/u', str_replace("\t", '    ', trim(str_replace("\x1A", '', $markdown)))) ?: [];
@@ -50,7 +52,7 @@ final class MarkdownRenderer
                 continue;
             }
 
-            if (preg_match(self::HTML_BLOCK, $line) === 1) {
+            if ($this->allowHtml && preg_match(self::HTML_BLOCK, $line) === 1) {
                 $raw = [];
                 do {
                     $raw[] = $lines[$index++];
@@ -148,7 +150,7 @@ final class MarkdownRenderer
     {
         $line = $lines[$index];
 
-        return preg_match(self::HTML_BLOCK, $line) === 1
+        return ($this->allowHtml && preg_match(self::HTML_BLOCK, $line) === 1)
             || preg_match('/^ {0,3}(#{1,6})\s+/', $line) === 1
             || preg_match('/^ {0,3}```/', $line) === 1
             || preg_match('/^ {0,3}>/', $line) === 1
@@ -239,12 +241,14 @@ final class MarkdownRenderer
             return $key;
         };
 
-        $hasHtml = preg_match(self::HTML_TAG, $text) === 1;
-        $text = preg_replace_callback(
-            '~`[^`\n]+`(*SKIP)(*F)|<(pre|code)\b[^>]*>.*?</\1\s*>~is',
-            fn (array $match): string => $token((new RichTextSanitizer())->sanitize($match[0])),
-            $text
-        ) ?? $text;
+        $hasHtml = $this->allowHtml && preg_match(self::HTML_TAG, $text) === 1;
+        if ($this->allowHtml) {
+            $text = preg_replace_callback(
+                '~`[^`\n]+`(*SKIP)(*F)|<(pre|code)\b[^>]*>.*?</\1\s*>~is',
+                fn (array $match): string => $token((new RichTextSanitizer())->sanitize($match[0])),
+                $text
+            ) ?? $text;
+        }
 
         $text = preg_replace_callback(
             '/\\\\([\\\\`*{}\[\]()#+\-.!_>~|])/',
@@ -256,17 +260,19 @@ final class MarkdownRenderer
             fn (array $match): string => $token('<code>' . $this->escape($match[1]) . '</code>'),
             $text
         ) ?? $text;
-        $text = preg_replace(
-            '~<(script|style|iframe|object|embed|svg|math)\b[^>]*>.*?</\1\s*>~is',
-            '',
-            $text
-        ) ?? $text;
-        $sanitizer = new RichTextSanitizer();
-        $text = preg_replace_callback(
-            self::HTML_TAG,
-            fn (array $match): string => $token($sanitizer->sanitizeMarkdownTag($match[0])),
-            $text
-        ) ?? $text;
+        if ($this->allowHtml) {
+            $text = preg_replace(
+                '~<(script|style|iframe|object|embed|svg|math)\b[^>]*>.*?</\1\s*>~is',
+                '',
+                $text
+            ) ?? $text;
+            $sanitizer = new RichTextSanitizer();
+            $text = preg_replace_callback(
+                self::HTML_TAG,
+                fn (array $match): string => $token($sanitizer->sanitizeMarkdownTag($match[0])),
+                $text
+            ) ?? $text;
+        }
         $text = preg_replace_callback(
             '/\[!\[([^\]]*)]\((\S+?)(?:\s+"[^"]*")?\)]\((\S+?)(?:\s+"[^"]*")?\)/',
             fn (array $match): string => $this->linkedImageToken(

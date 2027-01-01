@@ -68,7 +68,7 @@ return [
     ],
     'app' => [
         'name' => (string) $env('APP_NAME', 'miniPORTAL'),
-        'version' => '0.15.2',
+        'version' => '0.62.1',
         'debug' => $envBool('APP_DEBUG', false),
         'timezone' => (string) $env('APP_TIMEZONE', 'Europe/Warsaw'),
         'request_max_body_bytes' => $envInt('REQUEST_MAX_BODY_BYTES', 1048576, 1024),
@@ -121,6 +121,7 @@ return [
         'public_faststats_error_tracking' => (string) $env('FASTSTATS_ERROR_TRACKING', '1'),
         'public_faststats_session_replays' => (string) $env('FASTSTATS_SESSION_REPLAYS', '0'),
         'public_faststats_debug' => (string) $env('FASTSTATS_DEBUG', '0'),
+        'public_adsense_client' => (string) $env('ADSENSE_CLIENT', ''),
     ],
     'session' => [
         'name' => (string) $env('SESSION_NAME', 'MINIPORTALSESSID'),
@@ -156,6 +157,7 @@ return [
         'authgatewayx_public_base_url' => trim((string) $env('AUTHGATEWAYX_PUBLIC_BASE_URL', $env('SITE_URL', 'https://syntaxdevteam.pl'))),
         'authgatewayx_challenge_ttl_seconds' => $envInt('AUTHGATEWAYX_CHALLENGE_TTL_SECONDS', 120, 30),
         'authgatewayx_hash_key' => (string) $env('AUTHGATEWAYX_HASH_KEY', $env('AUTH_AUDIT_HASH_KEY', '')),
+        'syntax_release_secret_key' => trim((string) $env('SYNTAX_RELEASE_SECRET_KEY', '')),
         'payments_secret_key' => trim((string) $env('PAYMENTS_SECRET_KEY', '')),
         'payments_secret_key_id' => trim((string) $env('PAYMENTS_SECRET_KEY_ID', 'primary')),
         'itemshop_secret_key' => trim((string) $env('ITEMSHOP_SECRET_KEY', '')),
@@ -181,7 +183,9 @@ return [
             'SyntaxDevTeam/ServerProvisioner/1.0.0 (https://syntaxdevteam.pl)'
         )),
         'mc_server_installer_papermc_timeout' => $envInt('MC_SERVER_INSTALLER_PAPERMC_TIMEOUT', 20, 5),
-        'mc_server_installer_papermc_catalog_ttl' => $envInt('MC_SERVER_INSTALLER_PAPERMC_CATALOG_TTL', 900, 60),
+        'mc_server_installer_papermc_catalog_ttl' => $envInt('MC_SERVER_INSTALLER_PAPERMC_CATALOG_TTL', 60, 60),
+        'mc_server_installer_test_jvm_flags' => $envBool('MC_SERVER_INSTALLER_TEST_JVM_FLAGS'),
+        'mc_server_installer_spigot_catalog_ttl' => $envInt('MC_SERVER_INSTALLER_PAPERMC_CATALOG_TTL', 900, 60),
         'mc_server_installer_buildtools_java_8' => trim((string) $env(
             'MC_SERVER_INSTALLER_BUILDTOOLS_JAVA_8',
             '/usr/lib/jvm/java-8-openjdk-amd64/bin/java'
@@ -219,6 +223,14 @@ return [
         'tinify_api_key' => trim((string) $env('TINIFY_API_KEY', '')),
         'tinify_monthly_limit' => $envInt('TINIFY_MONTHLY_LIMIT', 500, 1),
         'build_ci_token' => (string) $env('BUILD_CI_TOKEN', ''),
+        // Publishing builds as GitHub Releases. Needs Contents: write in the plugin repositories.
+        'build_mc_foundry_tokens' => (array) (json_decode((string) $env('BUILD_MC_FOUNDRY_TOKENS', '{}'), true) ?? []),
+        'build_modrinth_token' => trim((string) $env('BUILD_MODRINTH_TOKEN', '')),
+        // The web process publishes only with its own token. Background jobs may fall back to the CLI token.
+        'build_github_token' => trim((string) $env('BUILD_GITHUB_TOKEN', ''))
+            ?: (PHP_SAPI === 'cli' ? trim((string) $env('SYNTAX_CONTROL_GITHUB_TOKEN', '')) : ''),
+        'plugin_generator_token_configured' => trim((string) $env('BUILD_GITHUB_TOKEN', '')) !== ''
+            || trim((string) $env('SYNTAX_CONTROL_GITHUB_TOKEN', '')) !== '',
         'plugin_stats_allow_anonymous' => $envBool('PLUGIN_STATS_ALLOW_ANONYMOUS', false),
         'plugin_stats_allowed_api_keys' => implode(',', array_filter([
             trim((string) $env('SYNTAXCORE_ALLOWED_API_KEYS', '')),
@@ -229,8 +241,8 @@ return [
             'SYNTAX_METRICS_IP_BLACKLIST',
             (string) $env('METRICS_IP_BLACKLIST', '')
         )),
-        'plugin_stats_secret_key' => (string) $env('SYNTAXCORE_SECRET_KEY', 'jH47ZjoaNsrj94ja'),
-        'plugin_stats_secret_iv' => (string) $env('SYNTAXCORE_SECRET_IV', 'wTAeyF6V7xNET9WB'),
+        // Optional. Without it every installation creates its own random key in config/modules.
+        'plugin_stats_ip_key' => trim((string) $env('PLUGIN_STATS_IP_KEY', '')),
         'plugin_stats_rate_limit' => $envInt('PLUGIN_STATS_RATE_LIMIT', 90, 1),
         'plugin_stats_rate_window' => $envInt('PLUGIN_STATS_RATE_WINDOW', 120, 1),
         'plugin_stats_metrics_v1_rate_limit' => $envInt('PLUGIN_STATS_METRICS_V1_RATE_LIMIT', 180, 1),
@@ -263,6 +275,7 @@ return [
         'remote_terminal_allowed_hosts' => trim((string) $env('REMOTE_TERMINAL_ALLOWED_HOSTS', '127.0.0.1,localhost,::1')),
         'remote_terminal_session_ttl' => $envInt('REMOTE_TERMINAL_SESSION_TTL', 3600, 60),
         'remote_terminal_require_secure_request' => $envBool('REMOTE_TERMINAL_REQUIRE_HTTPS', true),
+        'syntax_control_github_token' => PHP_SAPI === 'cli' ? trim((string) $env('SYNTAX_CONTROL_GITHUB_TOKEN', '')) : '',
         'node_agent_socket' => trim((string) $env(
             'NODE_AGENT_SOCKET',
             '/run/miniportal-node-agent/agent.sock'

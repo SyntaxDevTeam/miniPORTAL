@@ -55,6 +55,7 @@ final class ErrorHandler
             return;
         }
         self::$handled = true;
+        $text = static fn (string $polish, string $english): string => PublicLanguage::text($config, $polish, $english);
 
         if ($throwable instanceof PayloadTooLargeException) {
             self::$handled = true;
@@ -63,19 +64,22 @@ final class ErrorHandler
                 header('Content-Type: text/html; charset=UTF-8');
                 header('Cache-Control: no-store, private');
             }
-            $message = 'Przesłane dane są za duże. Maksymalny rozmiar tego typu żądania to '
-                . self::formatBytes($throwable->maxBytes) . '.';
+            $limit = self::formatBytes($throwable->maxBytes);
+            $message = $text(
+                "Przesłane dane są za duże. Maksymalny rozmiar tego typu żądania to {$limit}.",
+                "The submitted data is too large. The limit for this request is {$limit}."
+            );
             if ($theme !== null && !headers_sent()) {
                 $theme->render_public_error(
                     413,
-                    'Żądanie jest za duże',
+                    $text('Żądanie jest za duże', 'The request is too large'),
                     $message,
-                    'Wróć do strony głównej',
+                    $text('Wróć do strony głównej', 'Back to home'),
                     '/',
                 );
                 return;
             }
-            echo self::fallbackPayloadTooLargeHtml($message);
+            echo self::fallbackPayloadTooLargeHtml($message, PublicLanguage::isPolish($config));
             return;
         }
 
@@ -88,31 +92,34 @@ final class ErrorHandler
             header('Cache-Control: no-store, private');
         }
 
-        $message = 'Poczekaj chwilę i odśwież stronę albo wróć na stronę główną. '
-            . 'Kod zdarzenia: ' . $incidentId . '.';
+        $message = $text(
+            "Poczekaj chwilę i odśwież stronę albo wróć na stronę główną. Kod zdarzenia: {$incidentId}.",
+            "Wait a moment and refresh the page, or go back to the home page. Incident code: {$incidentId}."
+        );
 
         if ($theme !== null && !headers_sent()) {
             $theme->render_public_error(
                 500,
-                'Wprowadzamy drobne poprawki...',
+                $text('Wprowadzamy drobne poprawki...', 'We are making small fixes...'),
                 $message,
-                'Wróć na stronę główną',
+                $text('Wróć na stronę główną', 'Back to home'),
                 '/',
             );
             return;
         }
 
-        echo self::fallbackHtml($incidentId);
+        echo self::fallbackHtml($incidentId, PublicLanguage::isPolish($config));
     }
 
-    public static function fallbackHtml(string $incidentId): string
+    public static function fallbackHtml(string $incidentId, bool $polish = true): string
     {
+        $title = $polish ? 'Wprowadzamy drobne poprawki...' : 'We are making small fixes...';
         $incidentId = htmlspecialchars($incidentId, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-        return '<!doctype html><html lang="pl-PL"><head>'
+        return '<!doctype html><html lang="' . ($polish ? 'pl' : 'en') . '"><head>'
             . '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex, nofollow">'
-            . '<title>Wprowadzamy drobne poprawki... - miniPORTAL</title>'
+            . '<title>' . $title . ' - miniPORTAL</title>'
             . '<style>'
             . ':root{color-scheme:dark;--bg:#07101d;--panel:#101b2b;--line:#29405c;--text:#edf6ff;--muted:#a9b8ca;--accent:#64c7ff}'
             . '*{box-sizing:border-box}body{display:grid;min-height:100vh;margin:0;place-items:center;padding:1rem;color:var(--text);background:var(--bg);font:16px/1.55 system-ui,sans-serif}'
@@ -120,25 +127,28 @@ final class ErrorHandler
             . 'p{color:var(--muted)}a{display:inline-flex;margin-top:.5rem;color:var(--accent);font-weight:700}'
             . 'code{color:var(--accent)}'
             . '</style></head><body><main>'
-            . '<p>500 / błąd aplikacji</p><h1>Wprowadzamy drobne poprawki...</h1>'
-            . '<p>Poczekaj chwilę i odśwież stronę albo wróć na stronę główną.</p>'
-            . '<p>Kod zdarzenia: <code>' . $incidentId . '</code></p>'
-            . '<a href="/">Wróć na stronę główną</a>'
+            . '<p>500 / ' . ($polish ? 'błąd aplikacji' : 'application error') . '</p><h1>' . $title . '</h1>'
+            . '<p>' . ($polish
+                ? 'Poczekaj chwilę i odśwież stronę albo wróć na stronę główną.'
+                : 'Wait a moment and refresh the page, or go back to the home page.') . '</p>'
+            . '<p>' . ($polish ? 'Kod zdarzenia' : 'Incident code') . ': <code>' . $incidentId . '</code></p>'
+            . '<a href="/">' . ($polish ? 'Wróć na stronę główną' : 'Back to home') . '</a>'
             . '</main></body></html>';
     }
 
-    private static function fallbackPayloadTooLargeHtml(string $message): string
+    private static function fallbackPayloadTooLargeHtml(string $message, bool $polish): string
     {
+        $title = $polish ? 'Żądanie jest za duże' : 'The request is too large';
         $message = htmlspecialchars($message, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 
-        return '<!doctype html><html lang="pl-PL"><head>'
+        return '<!doctype html><html lang="' . ($polish ? 'pl' : 'en') . '"><head>'
             . '<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex, nofollow">'
-            . '<title>Żądanie jest za duże - miniPORTAL</title>'
+            . '<title>' . $title . ' - miniPORTAL</title>'
             . '</head><body><main>'
-            . '<p>413 / payload too large</p><h1>Żądanie jest za duże</h1>'
+            . '<p>413 / payload too large</p><h1>' . $title . '</h1>'
             . '<p>' . $message . '</p>'
-            . '<a href="/">Wróć na stronę główną</a>'
+            . '<a href="/">' . ($polish ? 'Wróć na stronę główną' : 'Back to home') . '</a>'
             . '</main></body></html>';
     }
 

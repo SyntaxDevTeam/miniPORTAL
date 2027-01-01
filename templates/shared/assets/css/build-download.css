@@ -1,0 +1,93 @@
+.build-download-dialog {
+    position: fixed;
+    inset: 0;
+    box-sizing: border-box;
+    width: min(25rem, calc(100vw - 2rem));
+    max-height: calc(100dvh - 2rem);
+    margin: auto;
+    padding: 0;
+    overflow: auto;
+    border: 1px solid var(--mp-border, var(--bs-border-color, #495057));
+    border-radius: 1rem;
+    background: var(--mp-surface, var(--bs-body-bg, #11151b));
+    color: var(--mp-text, var(--bs-body-color, #f8f9fa));
+    box-shadow: 0 1.5rem 4rem #0007;
+}
+
+.build-download-dialog::backdrop { background: #070b13b8; backdrop-filter: blur(3px); }
+.build-download-dialog__body {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: .85rem;
+    padding: clamp(.95rem, 4vw, 1.25rem);
+}
+
+.build-download-dialog__header,
+.build-download-dialog__actions {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: .75rem;
+}
+
+.build-download-dialog__header h2 { margin: 0; font-size: 1.2rem; }
+.build-download-dialog__close {
+    width: 2.25rem;
+    height: 2.25rem;
+    flex: 0 0 auto;
+    padding: 0;
+    border: 1px solid var(--bs-border-color, #495057);
+    border-radius: .5rem;
+    background: transparent;
+    color: inherit;
+    font: inherit;
+    font-size: 1.35rem;
+    line-height: 1;
+}
+
+.build-download-dialog__field { display: grid; grid-template-columns: minmax(0, 1fr); gap: .3rem; }
+.build-download-dialog__field label { font-size: .875rem; font-weight: 650; }
+.build-download-dialog__field select {
+    box-sizing: border-box;
+    width: 100%;
+    min-width: 0;
+    padding: .55rem .65rem;
+    border: 1px solid var(--bs-border-color, #495057);
+    border-radius: .5rem;
+    background: var(--mp-bg-deep, var(--bs-secondary-bg, #1d232b));
+    color: inherit;
+    font: inherit;
+}
+
+.build-download-dialog :is(a, button, select):focus-visible {
+    outline: 2px solid var(--mp-primary, var(--bs-primary, #5cafff));
+    outline-offset: 2px;
+}
+
+.build-download-dialog__hint,
+.build-download-dialog__status,
+.build-download-dialog__files small {
+    margin: 0;
+    color: var(--mp-muted, var(--bs-secondary-color, #adb5bd));
+    font-size: .825rem;
+}
+
+.build-download-dialog__status:empty,
+.build-download-dialog [hidden] { display: none !important; }
+.build-download-dialog__filename { margin: 0; overflow-wrap: anywhere; }
+.build-download-dialog__actions { justify-content: flex-end; }
+.build-download-dialog [data-build-download][aria-disabled="true"] { pointer-events: none; opacity: .5; }
+.build-download-dialog__files:not(:empty) { display: grid; gap: .5rem; }
+.build-download-dialog__file {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: .6rem;
+    padding: .65rem;
+    border: 1px solid var(--bs-border-color, #495057);
+    border-radius: .55rem;
+    overflow-wrap: anywhere;
+    font-size: .875rem;
+}
+
+.build-download-dialog__file small { display: block; margin-top: .2rem; }

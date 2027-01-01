@@ -14,6 +14,8 @@ final class PlatformReleaseRepository
         private readonly string $catalogUrl = '',
         private readonly string $downloadPath = '',
         private readonly int $maxArchiveBytes = 52428800,
+        /** @var array<string, array{public_key:string,status?:string}> */
+        private readonly array $trustedPublishers = [],
     ) {
     }
 
@@ -24,7 +26,8 @@ final class PlatformReleaseRepository
      *     minimum_version:string,
      *     filename:string,
      *     checksum:string,
-     *     changelog:list<string>
+     *     changelog:list<string>,
+     *     signature:?array{key_id:string,signed_at:string,value:string}
      * }>
      */
     public function all(): array
@@ -76,6 +79,11 @@ final class PlatformReleaseRepository
                 'filename' => $filename,
                 'checksum' => $checksum,
                 'changelog' => $items,
+                'signature' => is_array($release['signature'] ?? null) ? [
+                    'key_id' => (string) ($release['signature']['key_id'] ?? ''),
+                    'signed_at' => (string) ($release['signature']['signed_at'] ?? ''),
+                    'value' => (string) ($release['signature']['value'] ?? ''),
+                ] : null,
             ];
         }
         usort($releases, static fn (array $left, array $right): int => version_compare(
@@ -140,6 +148,8 @@ final class PlatformReleaseRepository
             return $local;
         }
 
+        // Nothing from another server is downloaded or unpacked without a trusted signature.
+        PlatformReleaseSignature::assertTrusted($release, $this->trustedPublishers);
         $directory = rtrim($this->downloadPath, '/');
         if (!is_dir($directory) && !mkdir($directory, 0770, true)) {
             throw new RuntimeException('Nie można utworzyć cache pobieranych wydań.');

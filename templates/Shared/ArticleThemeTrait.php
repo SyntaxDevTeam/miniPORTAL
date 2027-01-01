@@ -7,6 +7,7 @@ namespace SyntaxDevTeam\Cms\Templates\Shared;
 trait ArticleThemeTrait
 {
     private array $articlePageMetadata = [];
+    private string $pageLanguage = 'und';
 
     public function start_article_page(string $title, string $description, array $metadata, bool $indexable = true): void
     {
@@ -18,9 +19,14 @@ trait ArticleThemeTrait
         }
     }
 
+    public function set_page_language(string $language): void
+    {
+        $this->pageLanguage = in_array($language, ['pl', 'en'], true) ? $language : 'und';
+    }
+
     private function publicPageLanguage(): string
     {
-        $language = $this->articlePageMetadata['language'] ?? 'und';
+        $language = $this->articlePageMetadata['language'] ?? $this->pageLanguage;
 
         return $language === 'und' ? $this->publicLanguage : $language;
     }
@@ -33,7 +39,7 @@ trait ArticleThemeTrait
     private function renderPublicSocialType(): void
     {
         $article = isset($this->articlePageMetadata['published']);
-        $locale = match ($this->articlePageMetadata['language'] ?? '') {
+        $locale = match ($this->articlePageMetadata['language'] ?? $this->pageLanguage) {
             'en' => str_starts_with($this->publicLocale, 'en_') ? $this->publicLocale : 'en_US',
             'pl' => 'pl_PL',
             default => $this->publicLocale,
@@ -54,5 +60,15 @@ trait ArticleThemeTrait
             echo '<link rel="stylesheet" href="' . $path . '?v=' . filemtime(dirname(__DIR__, 2) . $path) . '">';
         }
         require __DIR__ . '/views/article-catalog.php';
+    }
+
+    public function render_article_series(array $model): void
+    {
+        $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
+        foreach (['documentation.css', 'article-catalog.css'] as $stylesheet) {
+            $path = '/templates/shared/assets/css/' . $stylesheet;
+            echo '<link rel="stylesheet" href="' . $path . '?v=' . filemtime(dirname(__DIR__, 2) . $path) . '">';
+        }
+        require __DIR__ . '/views/article-series.php';
     }
 }

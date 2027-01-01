@@ -99,6 +99,7 @@ use SyntaxDevTeam\Cms\Modules\RemoteTerminal\RemoteTerminalConfig;
 use SyntaxDevTeam\Cms\Modules\RemoteTerminal\RemoteTerminalModule;
 use SyntaxDevTeam\Cms\Modules\ServerResourceMonitor\ServerResourceMonitorModule;
 use SyntaxDevTeam\Cms\Modules\ServerResourceMonitor\ServerResourceRepository;
+use SyntaxDevTeam\Cms\Modules\SyntaxLab\SyntaxLabModule;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\RegistrationConfig;
 use SyntaxDevTeam\Cms\Modules\System\SystemAdminModule;
 use SyntaxDevTeam\Cms\Modules\System\SystemLogRepository;
@@ -112,16 +113,6 @@ use SyntaxDevTeam\Cms\Modules\Wikipedia\WikipediaModule;
 use SyntaxDevTeam\Cms\Modules\Wikipedia\WikiRepository;
 use SyntaxDevTeam\Cms\Modules\Widgets\WidgetRepository;
 use SyntaxDevTeam\Cms\Modules\Widgets\WidgetsModule;
-
-// MediaLibrary is installation-specific and absent in the public installer.
-// A class on disk alone does not mean that its database schema is installed/active.
-$optionalMediaAssets = static function (array $services): ?MediaAssetRepository {
-    if (!(($services['module_states']['media_library'] ?? null)?->isActive() ?? false)
-        || !class_exists(MediaAssetRepository::class)) {
-        return null;
-    }
-    return new MediaAssetRepository($services['database']);
-};
 
 return [
     [
@@ -157,7 +148,8 @@ return [
             new OAuthAttemptLimiter(
                 (int) ($services['auth_config']['oauth_window_seconds'] ?? 600),
                 (int) ($services['auth_config']['oauth_start_limit'] ?? 10),
-                (int) ($services['auth_config']['oauth_callback_limit'] ?? 20)
+                (int) ($services['auth_config']['oauth_callback_limit'] ?? 20),
+                addresses: $services['rate_limiter']
             ),
             $services['audit'],
             $services['admin_menu'],
@@ -242,7 +234,7 @@ return [
             $services['security'],
             $services['audit'],
             $services['template_cache'],
-            $optionalMediaAssets($services),
+            new MediaAssetRepository($services['database']),
             $services['hooks'] ?? null
         ),
     ],
@@ -312,7 +304,7 @@ return [
             $services['security'],
             $services['audit'],
             $services['template_cache'],
-            $optionalMediaAssets($services),
+            new MediaAssetRepository($services['database']),
             $services['hooks'] ?? null,
             (string) ($services['config']['app']['public_url'] ?? ''),
         ),
@@ -407,7 +399,16 @@ return [
             \SyntaxDevTeam\Cms\Modules\BuildExplorer\BuildCiPolicy::fromFile(
                 __DIR__ . '/modules/build-ci-projects.json'
             ),
-            $services['hooks'] ?? null
+            $services['hooks'] ?? null,
+            new \SyntaxDevTeam\Cms\Modules\BuildExplorer\GitHubReleaseClient(
+                (string) ($services['config']['modules']['build_github_token'] ?? '')
+            ),
+            new \SyntaxDevTeam\Cms\Modules\BuildExplorer\ModrinthReleaseClient(
+                (string) ($services['config']['modules']['build_modrinth_token'] ?? '')
+            ),
+            new \SyntaxDevTeam\Cms\Modules\BuildExplorer\McFoundryReleaseClient(
+                (array) ($services['config']['modules']['build_mc_foundry_tokens'] ?? [])
+            ),
         ),
     ],
     [
@@ -421,8 +422,7 @@ return [
             $services['security'],
             $services['audit'],
             $services['rate_limiter'],
-            $services['config']['modules'] ?? [],
-            $services['template_cache']
+            $services['config']['modules'] ?? []
         ),
     ],
     [
@@ -442,7 +442,12 @@ return [
                 new \SyntaxDevTeam\Cms\Modules\PluginTranslator\GitHubTranslationClient(),
                 new \SyntaxDevTeam\Cms\Core\FileTemplateCache(dirname(__DIR__) . '/cache/plugin-translator-sources', true, 600),
                 static fn()=>($services['hooks']??null)?->applyFilters('projects.language_source_provider',null),
-            )
+            ),
+            \SyntaxDevTeam\Cms\Modules\PluginTranslator\TranslationSuggestions::fromFile(
+                __DIR__ . '/modules/plugin-translator.env',
+                dirname(__DIR__) . '/cache/plugin-translator-suggestions'
+            ),
+            $services['rate_limiter'] ?? null
         ),
     ],
     [
@@ -468,6 +473,10 @@ return [
                     dirname(__DIR__) . '/cache/plugin-stats',
                     (int) ($moduleConfig['plugin_stats_dashboard_ttl'] ?? 1800),
                     (int) ($moduleConfig['plugin_stats_dashboard_stale_ttl'] ?? 86400)
+                ),
+                new \SyntaxDevTeam\Cms\Modules\PluginStats\ServerIpPseudonymizer(
+                    __DIR__ . '/modules/plugin-stats-ip.key',
+                    (string) ($moduleConfig['plugin_stats_ip_key'] ?? '')
                 )
             );
         },
@@ -487,7 +496,7 @@ return [
                 $services['audit'],
                 $config,
                 new EconizerDiscordGateway($services['http_client'], new OAuthStateStore(), $config),
-                new OAuthAttemptLimiter(600, 10, 20),
+                new OAuthAttemptLimiter(600, 10, 20, addresses: $services['rate_limiter']),
             );
         },
     ],
@@ -611,7 +620,7 @@ return [
                 $userAgent,
                 dirname(__DIR__) . '/cache/mc-server-installer-downloads',
                 $timeout,
-                (int) ($moduleConfig['mc_server_installer_papermc_catalog_ttl'] ?? 900),
+                (int) ($moduleConfig['mc_server_installer_papermc_catalog_ttl'] ?? 60),
                 $maxBytes
             );
             $purpur = new PurpurDownloadsClient(
@@ -666,7 +675,8 @@ return [
                         $userAgent,
                         dirname(__DIR__) . '/cache/mc-server-installer-spigot-versions',
                         $timeout,
-                        (int) ($moduleConfig['mc_server_installer_papermc_catalog_ttl'] ?? 900)
+                        (int) ($moduleConfig['mc_server_installer_spigot_catalog_ttl']
+                            ?? $moduleConfig['mc_server_installer_papermc_catalog_ttl'] ?? 900)
                     ),
                     new VelocityDownloadsClient(
                         $userAgent,
@@ -675,7 +685,8 @@ return [
                         $maxBytes
                     )
                 ),
-                new MinecraftConsoleRepository($services['database'])
+                new MinecraftConsoleRepository($services['database']),
+                (bool) ($moduleConfig['mc_server_installer_test_jvm_flags'] ?? false)
             );
         },
     ],
@@ -731,6 +742,11 @@ return [
                 $services['audit']
             );
         },
+    ],
+    [
+        'directory' => 'SyntaxLab',
+        'enabled' => static fn (array $services): bool => $services['database'] !== null,
+        'factory' => static fn (array $services): SyntaxLabModule => (require dirname(__DIR__) . '/modules/SyntaxLab/factory.php')($services),
     ],
     [
         'directory' => 'Uptime',

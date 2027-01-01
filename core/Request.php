@@ -217,6 +217,12 @@ final class Request
     }
 
     /** @return array<string, string> */
+    public function queryStrings(): array
+    {
+        return array_map('strval', array_filter($this->query, 'is_scalar'));
+    }
+
+    /** @return array<string, string> */
     public function postStrings(): array
     {
         $values = [];
@@ -246,11 +252,20 @@ final class Request
     public function clientIp(): string
     {
         if ($this->isFromTrustedProxy()) {
-            foreach (explode(',', $this->header('X-Forwarded-For')) as $candidate) {
+            // Proxies append on the right, so entries left of the first untrusted address may be forged.
+            $client = '';
+            foreach (array_reverse(explode(',', $this->header('X-Forwarded-For'))) as $candidate) {
                 $candidate = trim($candidate);
-                if (filter_var($candidate, FILTER_VALIDATE_IP) !== false) {
-                    return $candidate;
+                if (filter_var($candidate, FILTER_VALIDATE_IP) === false) {
+                    break;
                 }
+                $client = $candidate;
+                if (!$this->isTrustedProxy($candidate)) {
+                    break;
+                }
+            }
+            if ($client !== '') {
+                return $client;
             }
         }
 
@@ -480,11 +495,14 @@ final class Request
     private function isFromTrustedProxy(): bool
     {
         $remoteAddress = $this->stringValue($this->server, 'REMOTE_ADDR');
-        if ($remoteAddress === '') {
-            return false;
-        }
+
+        return $remoteAddress !== '' && $this->isTrustedProxy($remoteAddress);
+    }
+
+    private function isTrustedProxy(string $address): bool
+    {
         foreach ($this->trustedProxies as $proxy) {
-            if ($this->ipMatches($remoteAddress, $proxy)) {
+            if ($this->ipMatches($address, $proxy)) {
                 return true;
             }
         }

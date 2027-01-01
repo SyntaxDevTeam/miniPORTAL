@@ -1,0 +1,63 @@
+/* Extends the Wiki and Projects presentation (.wiki-v2, .project-catalog) with translation-only elements. */
+.translation-center .wiki-directory-hero { margin-block-end: clamp(1.5rem, 4vw, 2.5rem); }
+.translation-center .wiki-directory-hero > p { max-width: 680px; margin-block-end: 10px; }
+
+.translation-center__choices {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 24px;
+    margin-block-end: 36px;
+}
+.translation-center .translation-center__choice h2 { margin: 10px 0; font-size: 24px; }
+.translation-center__projects { margin-block: 18px; }
+.translation-center .translation-center__projects a { padding: 8px 14px; font-size: 13px; }
+.translation-center__origin { margin-block-end: 6px; font-size: 13px; }
+.translation-center .translation-center__origin a { color: var(--wk-accent); text-decoration: underline; text-underline-offset: 3px; }
+.translation-center__form { display: grid; gap: 8px; min-width: 0; }
+.translation-center__form label { margin-block-start: 8px; color: var(--wk-muted); font-size: 13px; }
+.translation-center .translation-center__form .project-catalog__button { justify-self: start; margin-block-start: 14px; }
+.translation-center :is(.form-select, .form-control) {
+    width: 100%;
+    min-width: 0;
+    border-color: var(--wk-line);
+    background-color: var(--wk-input);
+    color: var(--wk-text);
+}
+.translation-center :is(.form-select, .form-control):focus { border-color: var(--wk-accent); outline: 2px solid var(--wk-accent); box-shadow: none; }
+
+.translation-center__steps {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 24px;
+    margin: 0 0 24px;
+    padding: 24px 0 0;
+    border-block-start: 1px solid var(--wk-line);
+    counter-reset: step;
+    list-style: none;
+}
+.translation-center__steps li { counter-increment: step; }
+.translation-center__steps li::before { color: var(--wk-accent); font: 12px ui-monospace, monospace; content: "0" counter(step); }
+.translation-center__steps h3 { margin: 8px 0 6px; font-size: 17px; }
+.translation-center__steps p,
+.translation-center .translation-center__note { margin: 0; font-size: 13px; }
+
+/* Inner content comes from shared components; align it with this page. */
+.translation-center__body > .showcase-card,
+.translation-center__body > .translation-workspace { padding: 0; border: 0; background: none; box-shadow: none; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.translation-center__body > .showcase-card::before,
+.translation-center__body > .showcase-card::after { display: none; }
+.translation-center__body > :last-child { margin-block-end: 0; }
+.translation-center__body h2 { margin-block-start: 0; font-size: 20px; }
+.translation-center .btn { border-radius: 8px; }
+.translation-center .btn-primary { border-color: var(--wk-accent); background: var(--wk-accent); color: var(--wk-ink); font-weight: 700; }
+.translation-center .btn-primary:hover { background: color-mix(in srgb, var(--wk-accent) 80%, white); color: var(--wk-ink); }
+.translation-center .btn-outline-light { border-color: var(--wk-line); color: var(--wk-text); }
+.translation-center .btn-outline-light:hover { border-color: var(--wk-accent); background: var(--wk-soft); color: var(--wk-text); }
+.translation-center :is(.text-workspace-toolbar label, .text-workspace-help, .text-token-legend, .translation-field, fieldset, legend) { color: var(--wk-muted); }
+.translation-center .table { --bs-table-bg: transparent; --bs-table-color: var(--wk-text); color: var(--wk-text); font-size: 13px; }
+
+@media (max-width: 760px) {
+    .translation-center__choices,
+    .translation-center__steps { grid-template-columns: minmax(0, 1fr); }
+    .translation-center__steps { gap: 18px; }
+}

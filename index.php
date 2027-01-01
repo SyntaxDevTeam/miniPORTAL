@@ -5,6 +5,7 @@ declare(strict_types=1);
 use SyntaxDevTeam\Cms\Core\Autoloader;
 use SyntaxDevTeam\Cms\Core\AdminMenuRegistry;
 use SyntaxDevTeam\Cms\Core\AdminSearchRegistry;
+use SyntaxDevTeam\Cms\Core\AdSenseSettings;
 use SyntaxDevTeam\Cms\Core\Bootstrap;
 use SyntaxDevTeam\Cms\Core\BrandIconGenerator;
 use SyntaxDevTeam\Cms\Core\DashboardRegistry;
@@ -29,7 +30,10 @@ use SyntaxDevTeam\Cms\Core\ModuleUpdateRepository;
 use SyntaxDevTeam\Cms\Core\PlatformReleaseRepository;
 use SyntaxDevTeam\Cms\Core\PlatformReleasePublisher;
 use SyntaxDevTeam\Cms\Core\PlatformUpdater;
+use SyntaxDevTeam\Cms\Core\PublicLanguage;
 use SyntaxDevTeam\Cms\Core\PublicNavigationRegistry;
+use SyntaxDevTeam\Cms\Core\PublicSearch;
+use SyntaxDevTeam\Cms\Core\PublicSearchThemeInterface;
 use SyntaxDevTeam\Cms\Core\RateLimiter;
 use SyntaxDevTeam\Cms\Core\Request;
 use SyntaxDevTeam\Cms\Core\Router;
@@ -305,7 +309,8 @@ $platformReleases = new PlatformReleaseRepository(
     __DIR__ . '/releases',
     (string) ($updatesConfig['catalog_url'] ?? ''),
     __DIR__ . '/cache/platform-updates/downloads',
-    (int) ($updatesConfig['archive_max_bytes'] ?? 52428800)
+    (int) ($updatesConfig['archive_max_bytes'] ?? 52428800),
+    require __DIR__ . '/config/platform_publishers.php'
 );
 $platformUpdater = new PlatformUpdater(
     __DIR__,
@@ -385,6 +390,19 @@ $moduleBootstrapper->register($moduleDefinitions, [
     'hooks' => $hooks,
     'rate_limiter' => $rateLimiter,
 ], $modules, $pollingModuleDirectories);
+if (!$isPollingKernel && $application->database() !== null
+    && (str_starts_with($requestPath, '/admin') || str_starts_with($requestPath, '/account')
+        || $requestPath === '/minecraft/auth')
+    && $requestPath !== '/admin/dashboard/content' && $auth->actualUser() !== null) {
+    try {
+        $adminMenu->setLayout((new SystemSettingsRepository($application->database()))->adminMenuLayout());
+    } catch (Throwable $exception) {
+        error_log('Admin navigation preferences unavailable: ' . $exception->getMessage());
+    }
+}
+if (!$isPollingKernel && $theme instanceof PublicSearchThemeInterface) {
+    $publicNavigation->add('core.search', PublicLanguage::text($application->config(), 'Szukaj', 'Search'), '/search', 'main', 95);
+}
 $modules->boot(
     $adminMenu,
     $router,
@@ -470,7 +488,7 @@ $publicNavigationItems = static function () use (
 
     $json = $templateCache->remember(
         'public-data',
-        'navigation-v1',
+        'navigation-v2',
         static fn (): string => json_encode(
             $loader(),
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES
@@ -508,23 +526,7 @@ $siteMaintenanceEnabled = static function () use ($application): bool {
     return filter_var($app['public_maintenance_enabled'] ?? '0', FILTER_VALIDATE_BOOL);
 };
 
-$renderStart = static function (string $title, string $lead) use ($theme): void {
-    $theme->start_page(
-        $title . ' - SyntaxDevTeam',
-        $lead
-    );
-    $theme->start_header($title, $lead, 'SyntaxDevTeam / System');
-    $theme->end_header();
-    $theme->start_section();
-};
-
-$renderEnd = static function () use ($theme): void {
-    $theme->end_section();
-    $theme->end_page();
-};
-
 $router->get('/', static function () use (
-    $pageRepository,
     $homepageSectionRepository,
     $homepageSectionItemRepository,
     $theme,
@@ -576,6 +578,55 @@ $router->get('/', static function () use (
         : $renderer();
 });
 
+$publicText = static fn (string $polish, string $english): string =>
+    PublicLanguage::text($application->config(), $polish, $english);
+
+if ($theme instanceof PublicSearchThemeInterface) {
+    $router->get('/search', static function (Request $request) use ($theme, $hooks, $auth, $rateLimiter, $application, $publicText): void {
+        header('Cache-Control: private, no-store');
+        header('Cloudflare-CDN-Cache-Control: no-store');
+        header('X-Robots-Tag: noindex, follow');
+        $polish = PublicLanguage::isPolish($application->config());
+        $search = new PublicSearch($request->queryString('q'), $auth->user()?->isActive() === true, $polish);
+        $groups = [];
+        if (!$search->isEmpty()) {
+            $limit = $rateLimiter->hit('public-search', $request->clientIp(), 30, 60);
+            if ($limit['limited']) {
+                http_response_code(429);
+                header('Retry-After: ' . $limit['retry_after']);
+                $theme->render_public_error(
+                    429,
+                    $publicText('Zbyt wiele wyszukiwań', 'Too many searches'),
+                    $publicText('Poczekaj minutę i spróbuj ponownie.', 'Wait a minute and try again.'),
+                    $publicText('Wróć do wyszukiwarki', 'Back to search'),
+                    '/search'
+                );
+                return;
+            }
+            $groups = array_values(array_filter((array) $hooks->applyFilters(PublicSearch::HOOK, [], $search), 'is_array'));
+            usort($groups, static fn (array $left, array $right): int => $right['score'] <=> $left['score']);
+        }
+        $title = $publicText('Szukaj', 'Search');
+        $theme->start_page($search->query === '' ? $title : $search->query . ' — ' . $title, '', false);
+        $theme->render_public_search([
+            'query' => $search->query,
+            'searched' => !$search->isEmpty(),
+            'language' => $polish ? 'pl' : 'en',
+            'groups' => $groups,
+            'labels' => [
+                'title' => $title,
+                'lead' => $publicText('Projekty, artykuły, dokumentacja i pomoc w jednym miejscu.', 'Projects, articles, documentation and help in one place.'),
+                'field' => $publicText('Czego szukasz?', 'What are you looking for?'),
+                'submit' => $publicText('Szukaj', 'Search'),
+                'empty' => $publicText('Nic nie znaleziono. Spróbuj krótszego lub innego słowa.', 'Nothing found. Try a shorter or different word.'),
+                'hint' => $publicText('Wpisz co najmniej dwa znaki.', 'Enter at least two characters.'),
+                'more' => $publicText('Pokazano najlepsze wyniki. Dodaj słowo, aby je zawęzić.', 'Showing the best matches. Add a word to narrow them down.'),
+            ],
+        ]);
+        $theme->end_page();
+    });
+}
+
 $router->get('/sitemap.xml', static function () use ($seo, $modules, $siteMaintenanceEnabled): void {
     header('Content-Type: application/xml; charset=UTF-8');
     if ($siteMaintenanceEnabled()) {
@@ -602,79 +653,17 @@ $router->get('/robots.txt', static function () use ($seo, $application, $siteMai
     echo $seo->robotsTxt((string) ($application->config()['app']['public_meta_robots'] ?? 'index, follow'));
 });
 
-$router->get('/ads.txt', static function (): void {
+$router->get('/ads.txt', static function () use ($application): void {
+    $adsTxt = AdSenseSettings::adsTxt($application->config()['app'] ?? []);
     header('Content-Type: text/plain; charset=UTF-8');
-    header('Cache-Control: public, max-age=3600');
-    echo "google.com, pub-3086258607996589, DIRECT, f08c47fec0942fa0\n";
-});
-
-$router->get('/security-demo', static function () use ($security, $theme, $renderStart, $renderEnd): void {
-    $renderStart(
-        'Test Security i Request',
-        'Wyślij formularz, aby sprawdzić filtrowanie wejścia, sesję i ochronę CSRF.'
-    );
-
-    $theme->render_form(
-        'index.php?route=/security-demo',
-        [
-            [
-                'name' => 'message',
-                'label' => 'Wiadomość testowa',
-                'type' => 'text',
-                'value' => 'miniPORTAL działa bezpiecznie',
-            ],
-            [
-                'name' => 'level',
-                'label' => 'Poziom',
-                'type' => 'select',
-                'value' => 'core',
-                'options' => [
-                    'core' => 'Core',
-                    'module' => 'Module',
-                    'template' => 'Template',
-                ],
-            ],
-            [
-                'name' => 'confirmed',
-                'label' => 'Potwierdzam wysłanie danych',
-                'type' => 'checkbox',
-            ],
-        ],
-        'Wyślij bezpiecznie',
-        $security->csrfToken()
-    );
-
-    $renderEnd();
-});
-
-$router->post('/security-demo', static function (Request $request) use ($security, $theme, $renderStart, $renderEnd): void {
-    $renderStart(
-        'Wynik bezpiecznego żądania',
-        'Dane zostały pobrane przez Request i zweryfikowane przed przekazaniem do widoku.'
-    );
-
-    if (!$security->validateCsrfToken($request->postString('_token'))) {
-        http_response_code(403);
-        $theme->render_alert('Token CSRF jest nieprawidłowy lub wygasł.', 'danger');
-        $renderEnd();
+    if ($adsTxt === null) {
+        http_response_code(404);
+        header('Cache-Control: no-store');
+        echo "Not found\n";
         return;
     }
-
-    $message = $request->postString('message');
-    $level = $request->postString('level');
-    $confirmed = $request->postBool('confirmed') ? 'Tak' : 'Nie';
-
-    $theme->render_alert('Token CSRF został poprawnie zweryfikowany.', 'success');
-    $theme->render_table(
-        ['Pole', 'Wartość'],
-        [
-            ['Wiadomość', $message],
-            ['Poziom', $level],
-            ['Potwierdzenie', $confirmed],
-        ]
-    );
-
-    $renderEnd();
+    header('Cache-Control: public, max-age=3600');
+    echo $adsTxt;
 });
 
 $request = $application->request();
@@ -734,6 +723,12 @@ if ($showMaintenance) {
         'Wróć do dashboardu'
     );
     $status = 200;
+} elseif ($auth->needsIdentityConfirmation($request)) {
+    \SyntaxDevTeam\Cms\Modules\CoreAuth\IdentityConfirmation::rememberTarget($request);
+    $audit->record($request, 'identity_confirm', 'required', null, $auth->actualUser()?->id);
+    header('Cache-Control: private, no-store');
+    header('Location: index.php?route=/admin/confirm-identity', true, 303);
+    $status = 200;
 } else {
     if (
         $modules->capabilities()->hasImplementation('itemshop.storefront_host', 'itemshop')
@@ -750,18 +745,24 @@ if ($status === 404) {
     http_response_code(404);
     $theme->render_public_error(
         404,
-        'Nie znaleziono strony',
-        'Adres nie pasuje do żadnej opublikowanej strony ani aktywnego modułu.',
-        'Wróć do strony głównej',
+        $publicText('Nie znaleziono strony', 'Page not found'),
+        $publicText(
+            'Adres nie pasuje do żadnej opublikowanej strony ani aktywnego modułu.',
+            'This address does not match any published page or active module.'
+        ),
+        $publicText('Wróć do strony głównej', 'Back to home'),
         '/'
     );
 } elseif ($status === 405) {
     http_response_code(405);
     $theme->render_public_error(
         405,
-        'Nie można wykonać tej akcji',
-        'Ten adres istnieje, ale nie obsługuje użytej metody HTTP.',
-        'Wróć do strony głównej',
+        $publicText('Nie można wykonać tej akcji', 'This action is not available'),
+        $publicText(
+            'Ten adres istnieje, ale nie obsługuje użytej metody HTTP.',
+            'This address exists, but does not support the HTTP method that was used.'
+        ),
+        $publicText('Wróć do strony głównej', 'Back to home'),
         '/'
     );
 }

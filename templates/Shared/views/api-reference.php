@@ -1,5 +1,5 @@
 <?php declare(strict_types=1); ?>
-<section class="api-reference" data-api-reference data-spec-url="<?= $escape($model['spec_url']) ?>" aria-labelledby="api-reference-title">
+<section class="wiki-v2 container api-reference" lang="pl" data-api-reference data-spec-url="<?= $escape($model['spec_url']) ?>" aria-labelledby="api-reference-title">
     <header class="api-reference__hero">
         <div>
             <a class="api-reference__back" href="<?= $escape($model['back_url']) ?>">← Build Explorer</a>

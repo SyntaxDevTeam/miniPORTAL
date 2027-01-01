@@ -32,6 +32,8 @@ trait CodeExamplesTrait
                     . filemtime(__DIR__ . '/../shared/assets/js/code-examples.js') . '"></script>';
             }
             if ($kotlin) {
+                echo '<script defer src="/templates/shared/assets/js/minimessage.js?v='
+                    . filemtime(__DIR__ . '/../shared/assets/js/minimessage.js') . '"></script>';
                 echo '<script defer src="/templates/shared/assets/js/kotlin-examples.js?v='
                     . filemtime(__DIR__ . '/../shared/assets/js/kotlin-examples.js') . '"></script>';
             }

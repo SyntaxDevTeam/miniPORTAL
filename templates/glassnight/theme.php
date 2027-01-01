@@ -9,8 +9,11 @@ use SyntaxDevTeam\Cms\Core\AdminCatalogComponentsTrait;
 use SyntaxDevTeam\Cms\Core\RichTextSanitizer;
 use SyntaxDevTeam\Cms\Core\ThemeInterface;
 
-final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, \SyntaxDevTeam\Cms\Core\BotControlThemeInterface, \SyntaxDevTeam\Cms\Core\CodeExamplesThemeInterface, \SyntaxDevTeam\Cms\Core\ApiReferenceThemeInterface, \SyntaxDevTeam\Cms\Core\DocumentHeaderThemeInterface, \SyntaxDevTeam\Cms\Core\ScheduleNoticeThemeInterface, \SyntaxDevTeam\Cms\Core\ScheduleThemeInterface, \SyntaxDevTeam\Cms\Core\PhotoCollectionThemeInterface, \SyntaxDevTeam\Cms\Core\QuestionCollectionThemeInterface, \SyntaxDevTeam\Cms\Core\PlayerShowcaseThemeInterface, \SyntaxDevTeam\Cms\Core\DocumentationThemeInterface, \SyntaxDevTeam\Cms\Core\TaskListThemeInterface, \SyntaxDevTeam\Cms\Core\AssetManagerThemeInterface, \SyntaxDevTeam\Cms\Core\TextWorkspaceThemeInterface, \SyntaxDevTeam\Cms\Core\CollapsibleSectionThemeInterface, \SyntaxDevTeam\Cms\Core\ArticleThemeInterface, ThemeInterface
+final class Theme implements \SyntaxDevTeam\Cms\Core\PublicSearchThemeInterface, \SyntaxDevTeam\Cms\Core\PublicAnalyticsThemeInterface, \SyntaxDevTeam\Cms\Core\AdminStatusThemeInterface, \SyntaxDevTeam\Cms\Core\AdminWorkspaceThemeInterface, \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, \SyntaxDevTeam\Cms\Core\BotControlThemeInterface, \SyntaxDevTeam\Cms\Core\CodeExamplesThemeInterface, \SyntaxDevTeam\Cms\Core\ApiReferenceThemeInterface, \SyntaxDevTeam\Cms\Core\DocumentHeaderThemeInterface, \SyntaxDevTeam\Cms\Core\ScheduleNoticeThemeInterface, \SyntaxDevTeam\Cms\Core\ScheduleThemeInterface, \SyntaxDevTeam\Cms\Core\PhotoCollectionThemeInterface, \SyntaxDevTeam\Cms\Core\QuestionCollectionThemeInterface, \SyntaxDevTeam\Cms\Core\PlayerShowcaseThemeInterface, \SyntaxDevTeam\Cms\Core\DocumentationThemeInterface, \SyntaxDevTeam\Cms\Core\TaskListThemeInterface, \SyntaxDevTeam\Cms\Core\AssetManagerThemeInterface, \SyntaxDevTeam\Cms\Core\TextWorkspaceThemeInterface, \SyntaxDevTeam\Cms\Core\CollapsibleSectionThemeInterface, \SyntaxDevTeam\Cms\Core\ArticleThemeInterface, \SyntaxDevTeam\Cms\Core\ProjectCatalogThemeInterface, \SyntaxDevTeam\Cms\Core\TeamDirectoryThemeInterface, \SyntaxDevTeam\Cms\Core\BuildCatalogThemeInterface, \SyntaxDevTeam\Cms\Core\TranslationCenterThemeInterface, \SyntaxDevTeam\Cms\Core\GeneratorThemeInterface, \SyntaxDevTeam\Cms\Core\RoleGeneratorThemeInterface, \SyntaxDevTeam\Cms\Core\TestLabThemeInterface, \SyntaxDevTeam\Cms\Core\DatabaseWorkspaceThemeInterface, ThemeInterface
 {
+    use \SyntaxDevTeam\Cms\Templates\Shared\FastStatsTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\AdSenseTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\AdminWorkspaceTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\RecruitmentTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\BotControlTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\ApiReferenceTrait;
@@ -19,6 +22,15 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
     use \SyntaxDevTeam\Cms\Templates\Shared\PlayerShowcaseTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\DocumentationTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\ArticleThemeTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\ProjectCatalogTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\TeamDirectoryTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\PublicSearchTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\TranslationCenterTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\GeneratorTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\RoleGeneratorTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\TestLabTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\DatabaseWorkspaceTrait;
+    use \SyntaxDevTeam\Cms\Templates\Shared\BuildCatalogTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\DocumentHeaderTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\CodeExamplesTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\QuestionCollectionTrait;
@@ -29,8 +41,6 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
     use \SyntaxDevTeam\Cms\Templates\Shared\LinkStripTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\PublicNavigationEditorTrait;
     use \SyntaxDevTeam\Cms\Templates\Shared\TextWorkspaceTrait;
-
-    private const ADSENSE_CLIENT = 'ca-pub-3086258607996589';
 
     private readonly string $appVersion;
 
@@ -166,6 +176,7 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
             : '';
         $faviconVersion = trim((string) ($config['public_favicon_version'] ?? ''));
         $this->publicFaviconVersion = ctype_digit($faviconVersion) ? $faviconVersion : '';
+        $this->configureAdSense($config);
         $fastStatsSiteKey = trim((string) ($config['public_faststats_site_key'] ?? ''));
         $this->publicFastStatsSiteKey = preg_match('/^[A-Za-z0-9._:-]{8,160}$/', $fastStatsSiteKey) === 1
             ? $fastStatsSiteKey
@@ -483,21 +494,6 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         $this->renderFastStatsScript($this->currentPageIndexable);
         $this->render_schedule_notice();
         echo '</body></html>';
-    }
-
-    private function renderFastStatsScript(bool $indexable): void
-    {
-        if (!$indexable || !$this->publicFastStatsEnabled || $this->publicFastStatsSiteKey === '') {
-            return;
-        }
-
-        echo '<script id="faststats-analytics" type="module" src="' . $this->asset('js/faststats.js') . '"';
-        echo ' data-faststats-site-key="' . $this->escape($this->publicFastStatsSiteKey) . '"';
-        echo ' data-faststats-cookieless="' . ($this->publicFastStatsCookieless ? '1' : '0') . '"';
-        echo ' data-faststats-web-vitals="' . ($this->publicFastStatsWebVitals ? '1' : '0') . '"';
-        echo ' data-faststats-error-tracking="' . ($this->publicFastStatsErrorTracking ? '1' : '0') . '"';
-        echo ' data-faststats-session-replays="' . ($this->publicFastStatsSessionReplays ? '1' : '0') . '"';
-        echo ' data-faststats-debug="' . ($this->publicFastStatsDebug ? '1' : '0') . '"></script>';
     }
 
     public function start_header(string $title, string $lead = '', string $eyebrow = ''): void
@@ -1146,6 +1142,11 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
                 continue;
             }
 
+            if ($type === 'heading') {
+                echo '<h3 class="form-section-heading">' . $label . '</h3>';
+                continue;
+            }
+
             if (in_array($type, ['checkbox', 'switch'], true)) {
                 $checked = ($field['checked'] ?? false) ? ' checked' : '';
                 $switchClass = $type === 'switch' ? ' form-switch' : '';
@@ -1159,7 +1160,7 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
                 continue;
             }
 
-            echo '<div class="mb-3">';
+            echo '<div class="mb-3' . (($field['width'] ?? '') === 'half' ? ' form-field-half' : '') . '">';
             if (in_array($type, ['richtext', 'checkbox_groups', 'option_cards', 'plugin_build_picker'], true)) {
                 echo '<span class="form-label" id="' . $fieldId . '-label">' . $label . $helpBadge . '</span>';
             } else {
@@ -1173,6 +1174,9 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
                 echo '<div class="richtext-editor" data-richtext data-richtext-format="' . $format . '" ';
                 echo 'data-richtext-upload-url="index.php?route=/admin/media/richtext-upload" ';
                 echo 'data-richtext-token="' . $this->escape($csrfToken) . '">';
+                if (($field['file_import'] ?? false) === true) {
+                    $this->renderRichtextFileImport($fieldId);
+                }
                 if (($field['code_examples'] ?? false) === true) {
                     echo '<p><button type="button" class="editor-tool" data-richtext-python>＋ Przykład Python</button> '
                         . '<button type="button" class="editor-tool" data-richtext-kotlin>＋ Przykład Kotlin</button></p>';
@@ -1378,6 +1382,7 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         echo 'integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB" crossorigin="anonymous">';
         echo '<link rel="stylesheet" href="' . $this->asset('css/stylebook.css') . '">';
         echo '<link rel="stylesheet" href="' . $this->asset('css/admin.css') . '">';
+        echo '<link rel="stylesheet" href="' . $this->adminWorkspaceAsset('css/admin-workspace.css') . '">';
         if (isset($this->requiredAssets['admin_catalog'])) {
             $catalogStyles = dirname(__DIR__) . '/shared/assets/css/admin-catalog.css';
             echo '<link rel="stylesheet" href="/templates/shared/assets/css/admin-catalog.css?v=';
@@ -1390,7 +1395,7 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
             echo '<link rel="stylesheet" href="/templates/shared/assets/css/minecraft-console.css?v='
                 . $this->escape($consoleStylesVersion) . '">';
         }
-        echo '</head><body class="admin-stylebook"><div class="site-grid" aria-hidden="true"></div>';
+        echo '</head><body class="admin-stylebook admin-workspace-v2"><div class="site-grid" aria-hidden="true"></div>';
         echo '<a class="visually-hidden-focusable skip-link" href="#admin-main">Przejdź do treści panelu</a>';
         echo '<div class="offcanvas offcanvas-start text-bg-dark" tabindex="-1" id="adminMobileSidebar" ';
         echo 'aria-labelledby="adminMobileSidebarLabel"><div class="offcanvas-header border-bottom">';
@@ -1399,15 +1404,17 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         echo '</div><div class="offcanvas-body p-0">';
         $this->renderAdminMenu($menuItems, $activePath, true);
         echo '</div></div>';
+        $this->renderAdminMobileMenuButton();
         echo '<div class="admin-preview rounded-0 border-0"><div class="admin-shell">';
         echo '<aside class="admin-sidebar" aria-label="Nawigacja panelu"><div class="admin-sidebar-header">';
-        $panelHome = (string) ($menuItems[0]['path'] ?? '/');
+        $panelHome = in_array('/admin', array_column($menuItems, 'path'), true)
+            ? '/admin' : (string) ($menuItems[0]['path'] ?? '/');
         echo '<a class="admin-brand text-decoration-none" href="' . $this->escape($panelHome) . '">';
         echo $this->brandLogo('admin-brand-logo', 'admin-logo.png') . '<span>miniPORTAL</span></a></div>';
         $this->renderAdminMenu($menuItems, $activePath);
         echo '</aside>';
         echo '<div class="admin-workspace"><header class="admin-topbar">';
-        echo '<button class="admin-icon-button d-lg-none" type="button" data-admin-sidebar-toggle aria-label="Otwórz nawigację panelu">MN</button>';
+        echo '<button class="admin-icon-button d-lg-none" type="button" data-bs-toggle="offcanvas" data-bs-target="#adminMobileSidebar" aria-controls="adminMobileSidebar" aria-label="Otwórz nawigację panelu"><span class="admin-mobile-menu-icon" aria-hidden="true"></span></button>';
         echo '<div class="admin-search" data-admin-search><span class="admin-search-mark" aria-hidden="true">SZ</span>';
         echo '<label class="visually-hidden" for="admin-global-search">Szukaj w panelu</label>';
         echo '<input class="form-control" id="admin-global-search" type="search" placeholder="Szukaj w panelu..." ';
@@ -1450,6 +1457,7 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         echo '<script src="/templates/shared/assets/vendor/bootstrap/5.3.8/bootstrap.bundle.min.js" ';
         echo 'integrity="sha384-FKyoEForCGlyvwx9Hj09JcYn3nv7wiPVlz7YYwJrWVcXK/BmnVDxM+D2scQbITxI" crossorigin="anonymous"></script>';
         echo '<script src="' . $this->asset('js/admin.js') . '"></script>';
+        echo '<script src="' . $this->adminWorkspaceAsset('js/admin-workspace.js') . '"></script>';
         if (isset($this->requiredAssets['admin_catalog'])) {
             $catalogScript = dirname(__DIR__) . '/shared/assets/js/admin-catalog.js';
             echo '<script src="/templates/shared/assets/js/admin-catalog.js?v=';
@@ -1459,6 +1467,7 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
             echo '<script src="/templates/shared/assets/vendor/js-yaml/4.1.0/js-yaml.min.js"></script>';
             echo '<script src="/templates/shared/assets/vendor/codemirror/5.65.20/codemirror.min.js"></script>';
             echo '<script src="/templates/shared/assets/vendor/codemirror/5.65.20/yaml.min.js"></script>';
+            echo '<script src="/templates/shared/assets/vendor/codemirror/5.65.20/toml.js"></script>';
             $consoleFile = dirname(__DIR__) . '/shared/assets/js/minecraft-console.js';
             $consoleVersion = is_file($consoleFile) ? (string) filemtime($consoleFile) : '1';
             echo '<script src="/templates/shared/assets/js/minecraft-console.js?v='
@@ -1516,11 +1525,13 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         echo '<div class="metric-grid mb-4">';
     }
 
-    public function render_admin_metric(string $label, string $value, string $symbol, string $detail = ''): void
+    public function render_admin_metric(string $label, string $value, string $symbol, string $detail = '', string $tone = ''): void
     {
         echo '<article class="metric-card" data-symbol="' . $this->escape(substr($symbol, 0, 3)) . '">';
         echo '<span class="metric-label">' . $this->escape($label) . '</span>';
-        echo '<strong class="metric-value">' . $this->escape($value) . '</strong>';
+        $tone = $this->adminStatusTone($tone);
+        $class = $tone === '' ? '' : ' text-' . $tone . '-emphasis';
+        echo '<strong class="metric-value' . $class . '">' . $this->escape($value) . '</strong>';
         if ($detail !== '') {
             echo '<span class="metric-change">' . $this->escape($detail) . '</span>';
         }
@@ -1731,8 +1742,8 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         foreach ($rows as $row) {
             echo '<tr>';
             if ($bulkFormId !== '') { echo '<td class="admin-bulk-select"><input class="form-check-input" type="checkbox" name="' . $this->escape($bulkField) . '" value="' . $this->escape((string) ($row['selection_value'] ?? '')) . '" form="' . $this->escape($bulkFormId) . '" data-admin-bulk-item aria-label="Zaznacz pozycję"></td>'; }
-            foreach ($row['cells'] as $cell) {
-                echo '<td>' . $this->escape((string) $cell) . '</td>';
+            foreach ($row['cells'] as $index => $cell) {
+                echo '<td>' . $this->adminStatusText((string) $cell, (string) ($row['cell_tones'][$index] ?? '')) . '</td>';
             }
             echo '<td class="text-end"><div class="admin-table-actions">';
 
@@ -2644,7 +2655,7 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         return match ($status) {
             401 => 'This part of the site requires sign-in.',
             403 => 'Your account cannot access this view.',
-            500 => 'Poczekaj chwilę i spróbuj ponownie.',
+            500 => 'Wait a moment and try again.',
             404 => 'This address does not point to an active page.',
             405 => 'This address exists, but expects a different request method.',
             default => 'The request could not be handled correctly.',
@@ -2669,34 +2680,6 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         echo '<form action="' . $this->escape($this->adminRolePreview['stop_action']) . '" method="post">';
         $this->csrf_field($this->adminRolePreview['csrf_token']);
         echo '<button class="btn btn-sm btn-dark" type="submit">Zakończ podgląd</button></form></aside>';
-    }
-
-    private function renderAdminMenu(array $menuItems, string $activePath, bool $mobile = false): void
-    {
-        echo '<nav class="admin-nav">';
-        $currentSection = null;
-
-        foreach ($menuItems as $item) {
-            if ($item['section'] !== $currentSection) {
-                $currentSection = $item['section'];
-                echo '<span class="admin-nav-label">' . $this->escape($currentSection) . '</span>';
-            }
-
-            $active = $item['path'] === $activePath;
-            echo '<a class="admin-nav-link' . ($active ? ' active' : '') . '" href="index.php?route=';
-            echo rawurlencode($item['path']) . '"';
-            if ($active) {
-                echo ' aria-current="page"';
-            }
-            if ($mobile) {
-                echo ' data-admin-mobile-nav-link';
-            }
-            echo '>';
-            echo '<span class="admin-nav-icon" aria-hidden="true">' . $this->escape($item['icon']) . '</span>';
-            echo $this->escape($item['label']) . '</a>';
-        }
-
-        echo '</nav>';
     }
 
     /**
@@ -2883,16 +2866,6 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
             echo '<script type="application/ld+json">' . $structuredData . '</script>';
         }
         $this->renderAdSenseScript($indexable);
-    }
-
-    private function renderAdSenseScript(bool $indexable): void
-    {
-        if (!$indexable) {
-            return;
-        }
-
-        echo '<script async src="https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js?client=';
-        echo self::ADSENSE_CLIENT . '" crossorigin="anonymous"></script>';
     }
 
     private function faviconAsset(string $name): string

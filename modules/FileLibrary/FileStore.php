@@ -14,6 +14,11 @@ final class FileStore
     public const TEXT_EXTENSIONS = ['txt','md','java','py','js','ts','c','cpp','h','hpp','cs','go','rs','kt','swift','sql','json','yaml','yml','xml','html','css','sh','php','rb','toml','ini','properties'];
     public function __construct(private readonly string $directory) {}
 
+    public static function isMp3(string $name): bool
+    {
+        return strtolower(pathinfo($name, PATHINFO_EXTENSION)) === 'mp3';
+    }
+
     public static function inspect(string $path, string $name): array
     {
         $name=trim($name);
@@ -43,11 +48,49 @@ final class FileStore
         } elseif ($ext==='pdf') {
             $handle=fopen($path,'rb');$signature=$handle?fread($handle,5):'';if($handle)fclose($handle);
             if($mime!=='application/pdf' || $signature!=='%PDF-') throw new InvalidArgumentException('Plik nie jest dokumentem PDF.');
+        } elseif ($ext === 'mp3') {
+            if ($mime !== 'audio/mpeg' || !self::hasMp3Frame($path, $size)) {
+                throw new InvalidArgumentException('Plik nie jest prawidłowym nagraniem MP3.');
+            }
         } elseif (in_array($ext,self::TEXT_EXTENSIONS,true)) {
             $content=file_get_contents($path);
             if(!is_string($content) || !mb_check_encoding($content,'UTF-8') || preg_match('/[\x00-\x08\x0b\x0c\x0e-\x1f]/',$content)) throw new InvalidArgumentException('Kod i tekst muszą być plikiem UTF-8 bez danych binarnych.');
-        } else throw new InvalidArgumentException('Dozwolone: ZIP, PDF i tekstowe pliki kodu. Programy wykonywalne spakuj jako przykład źródłowy ZIP.');
+        } else throw new InvalidArgumentException('Dozwolone: ZIP, PDF, MP3 i tekstowe pliki kodu. Programy wykonywalne spakuj jako przykład źródłowy ZIP.');
         return ['original_name'=>$name,'size_bytes'=>$size,'sha256'=>hash_file('sha256',$path)];
+    }
+
+    private static function hasMp3Frame(string $path, int $size): bool
+    {
+        $handle = fopen($path, 'rb');
+        if ($handle === false) {
+            return false;
+        }
+        try {
+            $header = fread($handle, 10);
+            if (!is_string($header) || strlen($header) !== 10) {
+                return false;
+            }
+            if (str_starts_with($header, 'ID3')) {
+                $offset = 0;
+                foreach (str_split(substr($header, 6, 4)) as $byte) {
+                    if (ord($byte) > 127) {
+                        return false;
+                    }
+                    $offset = ($offset << 7) | ord($byte);
+                }
+                $offset += 10 + ((ord($header[3]) === 4 && (ord($header[5]) & 16)) ? 10 : 0);
+                if ($offset + 4 > $size || fseek($handle, $offset) !== 0) {
+                    return false;
+                }
+                $header = fread($handle, 4);
+            }
+            return is_string($header) && strlen($header) >= 4 && $header[0] === "\xff"
+                && (ord($header[1]) & 0xe6) === 0xe2 // Frame sync and Layer III.
+                && (ord($header[1]) & 0x18) !== 0x08
+                && (ord($header[2]) & 0xf0) !== 0xf0 && (ord($header[2]) & 0x0c) !== 0x0c;
+        } finally {
+            fclose($handle);
+        }
     }
 
     public function upload(array $file): array

@@ -1893,23 +1893,6 @@ body.admin-stylebook {
 }
 
 .admin-option-gallery { display: grid; gap: 1rem; margin-bottom: 1.25rem; }
-.database-context-tabs { display: flex; flex-wrap: wrap; align-items: center; gap: 0.35rem; margin-bottom: 1rem; padding: 0.6rem; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px; background: rgba(2, 6, 23, 0.38); }
-.database-context-tabs a { min-height: 2.35rem; display: inline-flex; align-items: center; padding: 0.45rem 0.7rem; border-radius: 7px; color: var(--bs-secondary-color); text-decoration: none; }
-.database-context-tabs a:hover, .database-context-tabs a:focus-visible, .database-context-tabs a.is-active { color: #fff; background: rgba(70, 181, 255, 0.2); }
-.database-context-tabs a.is-active { box-shadow: inset 0 -2px 0 var(--bs-primary); }
-.database-context-table { margin-right: 0.35rem; padding: 0.4rem 0.65rem; border-radius: 7px; color: #fff; background: rgba(148, 163, 184, 0.14); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.database-tree { display: grid; gap: 0.45rem; max-height: 42rem; overflow: auto; }
-.database-tree-table { overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.18); border-radius: 8px; background: rgba(2, 6, 23, 0.26); }
-.database-tree-table summary { display: flex; justify-content: space-between; gap: 0.75rem; padding: 0.7rem 0.8rem; cursor: pointer; }
-.database-tree-table summary span { overflow-wrap: anywhere; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
-.database-tree-table summary small { flex: 0 0 auto; color: var(--bs-secondary-color); }
-.database-tree-table[open] summary { color: #fff; background: rgba(70, 181, 255, 0.12); }
-.database-tree-table nav { display: grid; grid-template-columns: repeat(auto-fit, minmax(5rem, 1fr)); gap: 0.3rem; padding: 0.55rem; border-top: 1px solid rgba(148, 163, 184, 0.15); }
-.database-tree-table nav a { padding: 0.42rem 0.5rem; border-radius: 6px; color: var(--bs-secondary-color); text-align: center; text-decoration: none; background: rgba(148, 163, 184, 0.08); }
-.database-tree-table nav a:hover, .database-tree-table nav a:focus-visible { color: #fff; background: rgba(70, 181, 255, 0.2); }
-.database-history-sort { color: inherit; text-decoration: none; white-space: nowrap; }
-.database-history-sort:hover, .database-history-sort:focus-visible, .database-history-sort.is-active { color: var(--bs-primary); }
-.database-history-table code { display: block; min-width: 12rem; max-width: 34rem; overflow-wrap: anywhere; white-space: normal; }
 .media-view-switch { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 0.5rem; margin-bottom: 1rem; }
 .media-thumbnail-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(11rem, 15rem)); justify-content: start; gap: 1rem; }
 .media-thumbnail-card { display: flex; width: 100%; min-width: 0; max-width: 15rem; flex-direction: column; overflow: hidden; border: 1px solid rgba(148, 163, 184, 0.2); border-radius: 10px; background: rgba(2, 6, 23, 0.4); }

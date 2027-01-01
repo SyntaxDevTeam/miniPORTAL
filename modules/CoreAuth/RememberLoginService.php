@@ -39,7 +39,7 @@ final class RememberLoginService
         return $selector;
     }
 
-    /** @return array{user_id:int,session_version:int,selector:string}|null */
+    /** @return array{user_id:int,session_version:int,selector:string,identity_confirmed_at:int}|null */
     public function consume(): ?array
     {
         $credential = $this->credential();
@@ -75,13 +75,23 @@ final class RememberLoginService
             // Rotation retains the original absolute 30-day expiry.
             $this->security->setRememberCookie($selector . '.' . $nextValidator, (int) $row['expires_at']);
             return ['user_id' => (int) $row['user_id'],
-                'session_version' => (int) $row['session_version'], 'selector' => $selector];
+                'session_version' => (int) $row['session_version'], 'selector' => $selector,
+                'identity_confirmed_at' => (int) ($row['identity_confirmed_at'] ?? 0)];
         } catch (\Throwable $exception) {
             if ($pdo->inTransaction()) {
                 $pdo->rollBack();
             }
             throw $exception;
         }
+    }
+
+    /** PHP drops an idle session within an hour, so the time of the last confirmation is kept with the device. */
+    public function confirmIdentity(string $selector, int $confirmedAt): void
+    {
+        $this->database->query(
+            'UPDATE auth_remember_tokens SET identity_confirmed_at = :confirmed WHERE selector = :selector',
+            [':confirmed' => $confirmedAt, ':selector' => $selector]
+        );
     }
 
     public function forget(?string $sessionSelector = null): void

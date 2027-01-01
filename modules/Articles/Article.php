@@ -23,6 +23,8 @@ final readonly class Article
         public string $language = 'und',
         public string $seoTitle = '',
         public string $seoDescription = '',
+        public ?int $seriesId = null,
+        public ?int $seriesPosition = null,
     ) {
     }
 }

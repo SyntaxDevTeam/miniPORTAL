@@ -131,7 +131,7 @@ final class ModuleRegistry
             }
         }
         if ($adminSearch !== null) {
-            $adminSearch->importMenu($menu->items());
+            $adminSearch->importMenu($menu->visibleFor(['*']));
         }
     }
 

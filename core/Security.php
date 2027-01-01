@@ -117,21 +117,41 @@ final class Security
             header('Strict-Transport-Security: max-age=31536000; includeSubDomains');
         }
 
-        $isRemoteTerminal = str_starts_with($path, '/admin/remote-terminal');
         $isRemoteTerminalFrame = str_starts_with($path, '/admin/remote-terminal/session/');
         header('X-Frame-Options: ' . ($isRemoteTerminalFrame ? 'SAMEORIGIN' : 'DENY'));
 
+        header('Content-Security-Policy: ' . self::contentSecurityPolicy($path));
+    }
+
+    /** Google origins are sent only by installations with their own AdSense publisher ID. */
+    public function allowAds(string $path): void
+    {
+        if (!headers_sent()) {
+            header('Content-Security-Policy: ' . self::contentSecurityPolicy($path, true));
+        }
+    }
+
+    public static function contentSecurityPolicy(string $path, bool $ads = false): string
+    {
+        $isRemoteTerminal = str_starts_with($path, '/admin/remote-terminal');
+        $isRemoteTerminalFrame = str_starts_with($path, '/admin/remote-terminal/session/');
+        // Google's consent message (AdSense Privacy & messaging) injects its own script, stylesheet and fonts.
+        // Panel, sign-in and account pages carry no ads and keep the strict policy.
+        $ads = $ads && preg_match('~\A/(?:admin|account)(?:/|\z)~', $path) !== 1;
+        $adOrigins = $ads
+            ? ' https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net https://fundingchoicesmessages.google.com'
+            : '';
         $styleSrc = $isRemoteTerminalFrame
-            ? "style-src 'self' 'unsafe-inline' https://cdn.jsdelivr.net; "
-            : "style-src 'self' https://cdn.jsdelivr.net; style-src-attr 'unsafe-inline'; ";
+            ? "style-src 'self' 'unsafe-inline'; "
+            : "style-src 'self'; style-src-attr 'unsafe-inline'; "
+                . ($ads ? "style-src-elem 'self' 'unsafe-inline' https://fonts.googleapis.com; " : '');
         $scriptSrc = $isRemoteTerminalFrame
             ? "script-src 'self' 'unsafe-inline'; "
-            : "script-src 'self' https://cdn.jsdelivr.net https://cdn.amcharts.com https://pagead2.googlesyndication.com "
-                . "https://googleads.g.doubleclick.net; ";
+            : "script-src 'self' https://cdn.jsdelivr.net https://cdn.amcharts.com" . $adOrigins . "; ";
         $isArticle = $path === '/article' || str_starts_with($path, '/article/');
-        $frameSrc = ($isRemoteTerminal || $isArticle)
-            ? "frame-src 'self' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; "
-            : "frame-src https://googleads.g.doubleclick.net https://tpc.googlesyndication.com; ";
+        $frameOrigins = trim(($isRemoteTerminal || $isArticle ? "'self'" : '')
+            . ($ads ? ' https://googleads.g.doubleclick.net https://tpc.googlesyndication.com' : ''));
+        $frameSrc = 'frame-src ' . ($frameOrigins !== '' ? $frameOrigins : "'none'") . '; ';
         $frameAncestors = $isRemoteTerminalFrame ? "frame-ancestors 'self'; " : "frame-ancestors 'none'; ";
         // Browsers enforce form-action across OAuth redirects after a POST.
         // Permit only our fixed provider origins, and only in the login flow.
@@ -144,17 +164,14 @@ final class Security
             $formAction = "form-action 'self' https://manager.game-host.pl; ";
         }
 
-        header(
-            "Content-Security-Policy: default-src 'self'; "
+        return "default-src 'self'; "
             . $styleSrc
             . $scriptSrc
-            . "img-src 'self' data: https:; font-src 'self' data:; "
-            . "connect-src 'self' https://metrics.faststats.dev https://flags.faststats.dev "
-            . "https://pagead2.googlesyndication.com https://googleads.g.doubleclick.net"
+            . "img-src 'self' data: https:; font-src 'self' data:" . ($ads ? ' https://fonts.gstatic.com' : '') . "; "
+            . "connect-src 'self' https://metrics.faststats.dev https://flags.faststats.dev" . $adOrigins
             . ($isArticle ? " https://api.kotlinlang.org" : "") . "; "
             . $frameSrc
-            . $formAction . $frameAncestors . "base-uri 'self'"
-        );
+            . $formAction . $frameAncestors . "base-uri 'self'";
     }
 
     /** Restricted policy only for the opaque-origin Python runner frame. */

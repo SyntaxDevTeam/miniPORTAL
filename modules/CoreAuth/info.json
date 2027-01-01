@@ -1,7 +1,7 @@
 {
   "id": "core_auth",
   "name": "Core Auth",
-  "version": "2.2.1",
+  "version": "2.3.1",
   "type": "core",
   "author": "SyntaxDevTeam",
   "requires": {

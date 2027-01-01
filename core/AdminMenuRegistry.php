@@ -20,6 +20,38 @@ final class AdminMenuRegistry
         'System' => 60,
     ];
 
+    /** @var array<string, string> */
+    private array $defaultGroups = [];
+
+    /** @param array<string, string> $groups */
+    public function setDefaultGroups(array $groups): void
+    {
+        $this->defaultGroups = $groups;
+    }
+
+    /** @var array<string, array{section:string,order:?int}> */
+    private array $layout = [];
+
+    /** @param array<string, array{section:string,order:?int}> $layout */
+    public function setLayout(array $layout): void
+    {
+        $this->layout = $layout;
+    }
+
+    /** @return list<string> */
+    public function sectionNames(array $permissions): array
+    {
+        return array_values(array_unique([
+            ...array_keys($this->sections),
+            ...array_column($this->visibleFor($permissions), 'section'),
+        ]));
+    }
+
+    public function defaultSection(array $item): string
+    {
+        return $this->defaultGroups[$item['path']] ?? $item['section'];
+    }
+
     /**
      * @var list<array{
      *     section: string,
@@ -88,12 +120,29 @@ final class AdminMenuRegistry
      */
     public function visibleFor(array $permissions): array
     {
-        $items = array_values(array_filter(
+        $items = $this->allowed($permissions);
+        foreach ($items as &$item) {
+            $layout = $this->layout[$item['path']] ?? [];
+            $section = $layout['section'] ?? '';
+            $item['section'] = $section !== '' ? $section : $this->defaultSection($item);
+            $item['order'] = $layout['order'] ?? $item['order'];
+        }
+        unset($item);
+
+        return $this->sorted($items);
+    }
+
+    private function allowed(array $permissions): array
+    {
+        return array_values(array_filter(
             $this->items,
             static fn (array $item): bool => in_array('*', $permissions, true)
                 || in_array($item['permission'], $permissions, true)
         ));
+    }
 
+    private function sorted(array $items): array
+    {
         $sectionPosition = [];
         foreach ($items as $position => $item) {
             $section = $item['section'];
@@ -121,7 +170,7 @@ final class AdminMenuRegistry
     /** @param list<string> $permissions */
     public function firstVisiblePath(array $permissions, string $fallback = '/'): string
     {
-        $items = $this->visibleFor($permissions);
+        $items = $this->sorted($this->allowed($permissions));
 
         return $items[0]['path'] ?? $fallback;
     }

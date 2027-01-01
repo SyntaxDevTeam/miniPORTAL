@@ -17,6 +17,7 @@ use SyntaxDevTeam\Cms\Core\Router;
 use SyntaxDevTeam\Cms\Core\Security;
 use SyntaxDevTeam\Cms\Core\SeoIndex;
 use SyntaxDevTeam\Cms\Core\SeoProviderInterface;
+use SyntaxDevTeam\Cms\Core\PublicAnalyticsThemeInterface;
 use SyntaxDevTeam\Cms\Core\ThemeInterface;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AdminAccessGate;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AuditLogService;
@@ -55,7 +56,7 @@ final class TeamModule implements \SyntaxDevTeam\Cms\Core\HookProviderInterface,
 
     public function version(): string
     {
-        return '1.4.0';
+        return '1.5.0';
     }
 
     public function dependencies(): array
@@ -159,7 +160,19 @@ final class TeamModule implements \SyntaxDevTeam\Cms\Core\HookProviderInterface,
     private function renderPublicList(): void
     {
         $members = $this->team->visible();
+        if ($this->theme instanceof PublicAnalyticsThemeInterface) {
+            $this->theme->set_public_analytics(true);
+        }
         $this->theme->start_page('Team - SyntaxDevTeam', 'Meet the SyntaxDevTeam members.', false);
+        if ($this->theme instanceof \SyntaxDevTeam\Cms\Core\TeamDirectoryThemeInterface) {
+            $this->theme->render_team_directory(['member' => [], 'members' => array_map(fn (TeamMember $member): array => [
+                'slug' => $member->slug, 'name' => $member->publicName, 'role' => $member->roleLabel,
+                'summary' => $this->shortBio($member->bio), 'avatar' => $member->avatarUrl ?? '',
+                'tags' => $this->listItems($member->focusTags),
+            ], $members)]);
+            $this->theme->end_page();
+            return;
+        }
         $this->theme->start_header('Team', 'The people behind the projects, modules and community support.', 'SyntaxDevTeam / Team');
         $this->theme->end_header();
         $this->theme->start_section();
@@ -190,9 +203,17 @@ final class TeamModule implements \SyntaxDevTeam\Cms\Core\HookProviderInterface,
             return;
         }
 
+        if ($this->theme instanceof PublicAnalyticsThemeInterface) {
+            $this->theme->set_public_analytics(true);
+        }
         $this->theme->start_page($member->publicName . ' - SyntaxDevTeam Team', $this->shortBio($member->bio), false);
-        $this->theme->start_section();
-        $this->theme->render_team_member_profile($this->publicProfileData($member));
+        $directory = $this->theme instanceof \SyntaxDevTeam\Cms\Core\TeamDirectoryThemeInterface;
+        if ($directory) {
+            $this->theme->render_team_directory(['members' => [], 'member' => $this->publicProfileData($member)]);
+        } else {
+            $this->theme->start_section();
+            $this->theme->render_team_member_profile($this->publicProfileData($member));
+        }
         $this->theme->render_structured_data([
             '@type' => 'ProfilePage',
             'dateModified' => $member->updatedAt,
@@ -203,7 +224,9 @@ final class TeamModule implements \SyntaxDevTeam\Cms\Core\HookProviderInterface,
                 'description' => $this->shortBio($member->bio),
             ],
         ]);
-        $this->theme->end_section();
+        if (!$directory) {
+            $this->theme->end_section();
+        }
         $this->theme->end_page();
     }
 
