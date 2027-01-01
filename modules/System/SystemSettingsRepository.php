@@ -6,12 +6,12 @@ namespace SyntaxDevTeam\Cms\Modules\System;
 
 use RuntimeException;
 use SyntaxDevTeam\Cms\Core\AdSenseSettings;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class SystemSettingsRepository
 {
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 
@@ -26,6 +26,8 @@ final class SystemSettingsRepository
             ['setting_key', 'setting_value'],
             ['setting_key' => [
                 'theme',
+                'public_theme',
+                'admin_theme',
                 'public_url',
                 'public_name',
                 'public_default_title',
@@ -87,7 +89,22 @@ final class SystemSettingsRepository
             throw new RuntimeException('Wybrany motyw nie istnieje.');
         }
 
-        $this->upsertSettings(['theme' => $theme], $actorId);
+        // Preserve the old API: an explicit legacy single-theme choice sets both.
+        $this->saveThemeChoices($theme, $theme, $availableThemes, $actorId);
+    }
+
+    /** Validate both selections before the atomic write. The legacy key remains public-compatible. */
+    public function saveThemeChoices(string $publicTheme, string $adminTheme, array $availableThemes, int $actorId): void
+    {
+        $publicTheme = trim($publicTheme);
+        $adminTheme = trim($adminTheme);
+        if (!isset($availableThemes[$publicTheme], $availableThemes[$adminTheme])) {
+            throw new RuntimeException('Wybrany motyw publiczny lub administracyjny nie istnieje.');
+        }
+        $this->database->transaction(function () use ($publicTheme, $adminTheme, $actorId): bool {
+            $this->upsertSettings(['theme' => $publicTheme, 'public_theme' => $publicTheme, 'admin_theme' => $adminTheme], $actorId);
+            return true;
+        });
     }
 
     /**
@@ -131,7 +148,7 @@ final class SystemSettingsRepository
     public function saveFooterSettings(array $settings, int $actorId): void
     {
         $values = \SyntaxDevTeam\Cms\Core\PublicFooterSettings::validate($settings);
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             $this->upsertSettings($values, $actorId);
@@ -459,7 +476,7 @@ final class SystemSettingsRepository
         }
 
         // The merge happens under the unique key lock, including the first write from two tabs.
-        $statement = $this->database->connection()->pdo->prepare(
+        $statement = $this->database->pdo()->prepare(
             "INSERT INTO system_settings (setting_key, setting_value, updated_by) VALUES ('dashboard_widgets', :patch, :actor) "
             . "ON DUPLICATE KEY UPDATE setting_value = "
             . "JSON_MERGE_PATCH(IF(JSON_VALID(setting_value), setting_value, '{}'), VALUES(setting_value)), "
@@ -516,7 +533,7 @@ final class SystemSettingsRepository
             || array_diff($expected, $ids) !== []) {
             throw new \InvalidArgumentException('Nieprawidłowe linki nawigacji.');
         }
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             $statement = $pdo->query(
@@ -572,7 +589,7 @@ final class SystemSettingsRepository
             throw new RuntimeException('Zbyt długa etykieta linku.');
         }
 
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             $statement = $pdo->query(
@@ -629,7 +646,7 @@ final class SystemSettingsRepository
      */
     private function upsertSettings(array $values, int $actorId): void
     {
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $statement = $pdo->prepare(
             'INSERT INTO system_settings (setting_key, setting_value, updated_by) '
             . 'VALUES (:setting_key, :setting_value, :updated_by) '

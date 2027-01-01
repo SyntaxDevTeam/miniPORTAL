@@ -12,6 +12,13 @@ trait PublicNavigationEditorTrait
     /** @param list<array{id:string,type:string,label:string,description:string,enabled:bool}> $widgets */
     public function render_admin_dashboard_widget_settings(array $widgets, bool $community, string $csrfToken): void
     {
+        $layout=method_exists($this,'layout')?$this->layout(true):null;
+        if($layout!==null){
+            $records=[];foreach($widgets as $widget)$records[]=['id'=>(string)$widget['id'],'type'=>(string)$widget['type'],'label'=>(string)$widget['label'],'description'=>(string)$widget['description'],'enabled'=>(bool)$widget['enabled']];
+            echo $layout->render('dashboard-widget-settings',['widgets'=>$records,'community'=>$community,'token'=>$csrfToken,
+                'visible'=>(string)count(array_filter($records,static fn(array $widget):bool=>$widget['enabled'])),'style'=>$this->settingsListStyleUrl(),
+                'script'=>$this->settingsAsset('js/admin-dashboard-widgets.js')]);return;
+        }
         $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
         $this->renderSettingsListStyles();
         require __DIR__ . '/views/dashboard-widget-settings.php';
@@ -21,12 +28,20 @@ trait PublicNavigationEditorTrait
 
     private function renderSettingsListStyles(): void
     {
-        if ($this->settingsListStylesLoaded) {
-            return;
-        }
-        $this->settingsListStylesLoaded = true;
-        $version = (int) filemtime(dirname(__DIR__) . '/shared/assets/css/admin-public-navigation.css');
-        echo '<link rel="stylesheet" href="/templates/shared/assets/css/admin-public-navigation.css?v=' . $version . '">';
+        $url=$this->settingsListStyleUrl();
+        if($url!=='')echo '<link rel="stylesheet" href="'.$url.'">';
+    }
+
+    private function settingsAsset(string $name):string
+    {
+        return '/templates/shared/assets/'.$name.'?v='.(int)filemtime(dirname(__DIR__).'/shared/assets/'.$name);
+    }
+
+    private function settingsListStyleUrl():string
+    {
+        if($this->settingsListStylesLoaded)return '';
+        $this->settingsListStylesLoaded=true;
+        return $this->settingsAsset('css/admin-public-navigation.css');
     }
 
     /**
@@ -42,6 +57,15 @@ trait PublicNavigationEditorTrait
         }
 
         usort($items, static fn (array $a, array $b): int => [$a['order'], $a['label']] <=> [$b['order'], $b['label']]);
+
+        $layout=method_exists($this,'layout')?$this->layout(true):null;
+        if($layout!==null){
+            $records=[];foreach($items as $item){$key=(string)$item['field_key'];$records[]=['id'=>(string)$item['id'],'prefix'=>'admin-public-nav-'.str_replace('_','-',$key),
+                'field'=>'public_nav_'.$key,'default'=>(string)$item['default_label'],'label'=>(string)$item['label'],'href'=>(string)$item['href'],
+                'order'=>(string)max(0,min(65535,(int)$item['order'])),'main'=>(bool)$item['show_main'],'footer'=>(bool)$item['show_footer']];}
+            echo $layout->render('public-navigation-editor',['items'=>$records,'token'=>$csrfToken,'main_count'=>(string)count(array_filter($records,static fn(array $i):bool=>$i['main'])),
+                'footer_count'=>(string)count(array_filter($records,static fn(array $i):bool=>$i['footer'])),'style'=>$this->settingsListStyleUrl(),'script'=>$this->settingsAsset('js/admin-public-navigation.js')]);return;
+        }
 
         $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
         $assetRoot = dirname(__DIR__) . '/shared/assets/';

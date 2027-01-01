@@ -1,0 +1,1 @@
+<?php declare(strict_types=1); ?><div class="admin-release-changelog"><div class="admin-release-changelog-label">Lista zmian</div><ul><?php foreach ($data['items'] as $item): $item = trim($item); if ($item === '') { continue; } ?><li><?= $escape($item) ?></li><?php endforeach; ?></ul></div>

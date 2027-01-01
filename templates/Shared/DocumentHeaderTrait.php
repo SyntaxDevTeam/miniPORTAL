@@ -21,6 +21,16 @@ trait DocumentHeaderTrait
         if (!is_string($narrationUrl) || !preg_match('~\A/files/narration\?article=[1-9][0-9]*&id=[1-9][0-9]*\z~', $narrationUrl)) {
             $narrationUrl = '';
         }
+        $layout=method_exists($this,'layout')?$this->layout(false):null;
+        if($layout!==null){
+            $assets='/templates/shared/assets/';$asset=static fn(string $name):string=>$assets.$name.'?v='.filemtime(__DIR__.'/../shared/assets/'.$name);
+            echo $layout->render('document-header',['title'=>(string)$model['title'],'lead'=>(string)$model['lead'],'eyebrow'=>(string)$model['eyebrow'],
+                'path'=>$path,'url'=>$url,'download'=>$download,'tracking'=>!empty($model['track_statistics']), 'speech'=>$speechLanguage!==null,
+                'speech_language'=>(string)$speechLanguage,'narration'=>$narrationUrl,'facebook'=>'https://www.facebook.com/sharer/sharer.php?u='.rawurlencode($url),
+                'email'=>'mailto:?subject='.rawurlencode((string)$model['title']).'&body='.rawurlencode($url),'style'=>$asset('css/document-header.css'),
+                'script'=>$asset('js/document-header.js'),'speech_script'=>$asset('js/article-speech.js')]);
+            return;
+        }
         echo '<link rel="stylesheet" href="/templates/shared/assets/css/document-header.css?v='.filemtime(__DIR__.'/../shared/assets/css/document-header.css').'">';
         require __DIR__.'/views/document-header.php';
         echo '<script defer src="/templates/shared/assets/js/document-header.js?v='.filemtime(__DIR__.'/../shared/assets/js/document-header.js').'"></script>';

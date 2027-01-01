@@ -4,11 +4,11 @@ declare(strict_types=1);
 namespace SyntaxDevTeam\Cms\Modules\FileLibrary;
 
 use PDO;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class FileRepository
 {
-    public function __construct(private readonly CrudApp $db) {}
+    public function __construct(private readonly DataAccess $db) {}
     public function find(int $id): ?array
     {
         $row=$this->db->query('SELECT * FROM file_library_files WHERE id=:id AND deleted_at IS NULL',[':id'=>$id])->fetch(PDO::FETCH_ASSOC);
@@ -85,7 +85,7 @@ final class FileRepository
 
     private function lockArticle(int $article): void
     {
-        $driver = $this->db->connection()->pdo->getAttribute(PDO::ATTR_DRIVER_NAME);
+        $driver = $this->db->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME);
         $lock = $driver === 'mysql' ? ' FOR UPDATE' : '';
         if (!$this->db->query('SELECT id FROM articles WHERE id=:id' . $lock, [':id' => $article])->fetchColumn()
             || !$this->db->count('modules_config',['module_id'=>'articles','status'=>'active'])) {
@@ -117,7 +117,7 @@ final class FileRepository
     }
     private function transaction(callable $work): mixed
     {
-        $pdo=$this->db->connection()->pdo;$pdo->beginTransaction();
+        $pdo=$this->db->pdo();$pdo->beginTransaction();
         try{$result=$work();$pdo->commit();return $result;}catch(\Throwable $e){if($pdo->inTransaction())$pdo->rollBack();throw $e;}
     }
 }

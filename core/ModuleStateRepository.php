@@ -6,12 +6,12 @@ namespace SyntaxDevTeam\Cms\Core;
 
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class ModuleStateRepository
 {
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 

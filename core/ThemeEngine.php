@@ -43,6 +43,37 @@ final class ThemeEngine
     }
 
     /**
+     * Resolve only the context for this request. A broken public skin cannot
+     * make the admin login instantiate it. Config values never form raw paths.
+     * The old single theme setting remains a fallback during the migration.
+     */
+    public function loadContext(ThemeContext $context, array $config, string $environmentFallback = 'default'): ThemeSelection
+    {
+        $available = $this->available();
+        $candidates = array_unique([
+            (string) ($config[$context->settingKey()] ?? ''),
+            (string) ($config['theme'] ?? ''),
+            $environmentFallback,
+            'default',
+        ]);
+        foreach ($candidates as $name) {
+            if (!isset($available[$name])) {
+                continue;
+            }
+            try {
+                $theme = $this->load($name, array_replace($config, ['theme' => $name, 'theme_context' => $context->value]));
+                return new ThemeSelection($context, $name, $theme);
+            } catch (\Throwable $exception) {
+                if ($name === 'default') {
+                    throw new RuntimeException('Motyw awaryjny jest niedostępny.', 0, $exception);
+                }
+                error_log('[miniPORTAL] theme_load_failed context=' . $context->value . ' theme=' . $name . ' exception=' . $exception::class);
+            }
+        }
+        throw new RuntimeException('Brak dostępnego motywu.');
+    }
+
+    /**
      * @return array<string, string>
      */
     public function available(): array

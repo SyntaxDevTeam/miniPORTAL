@@ -6,14 +6,14 @@ namespace SyntaxDevTeam\Cms\Modules\Widgets;
 
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class WidgetRepository
 {
     private ?bool $contentFormatColumn = null;
     private ?bool $definitionIdColumn = null;
 
-    public function __construct(private readonly CrudApp $database)
+    public function __construct(private readonly DataAccess $database)
     {
     }
 

@@ -6,12 +6,12 @@ namespace SyntaxDevTeam\Cms\Modules\System;
 
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class SystemLogRepository
 {
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 
@@ -115,7 +115,7 @@ final class SystemLogRepository
         $retentionDays = max(1, min(3650, $retentionDays));
         $limit = max(1, min(10000, $limit));
         $cutoff = gmdate('Y-m-d H:i:s', time() - ($retentionDays * 86400));
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $ids = [];
         $select = $pdo->prepare(
             'SELECT id FROM auth_events WHERE created_at < :cutoff ORDER BY id ASC LIMIT :limit'

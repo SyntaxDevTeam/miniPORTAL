@@ -21,8 +21,8 @@ use SyntaxDevTeam\Cms\Modules\CoreAuth\AdminAccessGate;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AuditLogService;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AuthService;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\User;
-use SyntaxDevTeam\Cms\Modules\MediaLibrary\MediaAsset;
-use SyntaxDevTeam\Cms\Modules\MediaLibrary\MediaAssetRepository;
+use SyntaxDevTeam\Cms\Core\MediaReference;
+use SyntaxDevTeam\Cms\Core\MediaCatalogInterface;
 
 final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \SyntaxDevTeam\Cms\Core\HookProviderInterface
 {
@@ -37,7 +37,7 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
         private readonly Security $security,
         private readonly AuditLogService $audit,
         private readonly TemplateCacheInterface $templateCache,
-        private readonly ?MediaAssetRepository $mediaAssets = null,
+        private readonly ?MediaCatalogInterface $mediaAssets = null,
         private readonly ?\SyntaxDevTeam\Cms\Core\HookRegistry $hooks = null,
     ) {
     }
@@ -1364,7 +1364,7 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
         $libraryUrl = $request->postString('logo_library_url');
         $libraryError = '';
         if ($libraryUrl !== '') {
-            $asset = $this->mediaAssets?->findByPublicPath($libraryUrl);
+            $asset = $this->mediaAssets?->findReferenceByPublicPath($libraryUrl);
             if ($asset === null) {
                 $libraryError = 'Wybrana grafika nie jest dostępna w Bibliotece grafik. Wybierz ją ponownie lub użyj własnego adresu.';
             } else {
@@ -1920,7 +1920,7 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
             $contentFormat
         );
         $media = $this->selectedMediaAsset($request);
-        if ($media instanceof MediaAsset) {
+        if ($media instanceof MediaReference) {
             $content = $this->appendMediaToContent($content, $contentFormat, $media);
         }
         $pageType = $request->postString('page_type');
@@ -1964,23 +1964,23 @@ final class CorePagesModule implements ModuleInterface, SeoProviderInterface, \S
     /** @return array<string, string> */
     private function mediaOptions(string $emptyLabel = 'Nie dodawaj grafiki'): array
     {
-        if (!$this->mediaAssets instanceof MediaAssetRepository) {
+        if (!($this->mediaAssets !== null && $this->mediaAssets->available())) {
             return ['' => 'Biblioteka grafik niedostępna'];
         }
 
         return ['' => $emptyLabel] + $this->mediaAssets->options();
     }
 
-    private function selectedMediaAsset(Request $request): ?MediaAsset
+    private function selectedMediaAsset(Request $request): ?MediaReference
     {
-        if (!$this->mediaAssets instanceof MediaAssetRepository) {
+        if (!($this->mediaAssets !== null && $this->mediaAssets->available())) {
             return null;
         }
 
-        return $this->mediaAssets->findByPublicPath($request->postString('content_media_path'));
+        return $this->mediaAssets->findReferenceByPublicPath($request->postString('content_media_path'));
     }
 
-    private function appendMediaToContent(string $content, string $contentFormat, MediaAsset $asset): string
+    private function appendMediaToContent(string $content, string $contentFormat, MediaReference $asset): string
     {
         if (str_contains($content, $asset->publicPath)) {
             return $content;

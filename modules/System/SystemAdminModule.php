@@ -31,6 +31,7 @@ use SyntaxDevTeam\Cms\Core\Request;
 use SyntaxDevTeam\Cms\Core\Router;
 use SyntaxDevTeam\Cms\Core\Security;
 use SyntaxDevTeam\Cms\Core\ThemeInterface;
+use SyntaxDevTeam\Cms\Core\{ComponentRenderer, ThemeComponent, ThemeContext, TrustedTemplateComponentRenderer};
 use SyntaxDevTeam\Cms\Core\TemplateCacheInterface;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AdminAccessGate;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AuthService;
@@ -40,6 +41,8 @@ use SyntaxDevTeam\Cms\Modules\CoreAuth\AuthProviderConfigStore;
 final class SystemAdminModule implements ModuleInterface, DashboardProviderInterface
 {
     use AdminWorkspaceTrait;
+
+    private readonly ComponentRenderer $components;
 
     public function __construct(
         private readonly ThemeInterface $theme,
@@ -71,7 +74,9 @@ final class SystemAdminModule implements ModuleInterface, DashboardProviderInter
         private readonly ModuleUpdateRefreshQueue $moduleUpdateRefreshQueue,
         private readonly DistributionAccessCredentialStore $distributionAccessCredentials,
         private readonly ?ModuleDistributionAccessInterface $distributionAccessGateway,
+        ?ComponentRenderer $components = null,
     ) {
+        $this->components = $components ?? new TrustedTemplateComponentRenderer((string) ($config['app']['theme'] ?? 'default'), ThemeContext::Admin);
     }
 
     public function id(): string
@@ -300,15 +305,13 @@ final class SystemAdminModule implements ModuleInterface, DashboardProviderInter
                 $this->dashboardUserId()
             );
         } else {
-            echo '<section data-admin-async-url="index.php?route=/admin/dashboard/content" aria-busy="true">';
-            $this->theme->render_loading_state(
-                'dashboard-loading',
-                'Ładowanie metryk i ostatniej aktywności…',
-                'panel'
-            );
-            echo '<noscript><div class="alert alert-info" role="status">';
-            echo '<a href="index.php?route=/admin&amp;full=1">Pokaż pełny Dashboard bez JavaScript</a>';
-            echo '</div></noscript></section>';
+            echo $this->components->render(ThemeComponent::DashboardShell, [
+                'loading' => fn () => $this->theme->render_loading_state(
+                    'dashboard-loading',
+                    'Ładowanie metryk i ostatniej aktywności…',
+                    'panel'
+                ),
+            ]);
         }
         $this->endPage();
     }
@@ -595,15 +598,7 @@ final class SystemAdminModule implements ModuleInterface, DashboardProviderInter
      */
     private function renderReleaseChangelog(array $items): void
     {
-        echo '<div class="admin-release-changelog"><div class="admin-release-changelog-label">Lista zmian</div><ul>';
-        foreach ($items as $item) {
-            $item = trim($item);
-            if ($item === '') {
-                continue;
-            }
-            echo '<li>' . htmlspecialchars($item, ENT_QUOTES, 'UTF-8') . '</li>';
-        }
-        echo '</ul></div>';
+        echo $this->components->render(ThemeComponent::ReleaseChangelog, ['items' => $items]);
     }
 
     private function servePlatformReleaseArchive(Request $request): void
@@ -2109,6 +2104,8 @@ final class SystemAdminModule implements ModuleInterface, DashboardProviderInter
         $app = is_array($this->config['app'] ?? null) ? $this->config['app'] : [];
         $values = $this->settings->themeSettings([
             'theme' => (string) ($app['theme'] ?? 'default'),
+            'public_theme' => (string) ($app['public_theme'] ?? $app['theme'] ?? 'default'),
+            'admin_theme' => (string) ($app['admin_theme'] ?? $app['theme'] ?? 'default'),
             'public_url' => (string) ($app['public_url'] ?? 'https://syntaxdevteam.pl'),
             'public_name' => (string) ($app['public_name'] ?? 'SyntaxDevTeam'),
             'public_default_title' => (string) (
@@ -2285,7 +2282,7 @@ final class SystemAdminModule implements ModuleInterface, DashboardProviderInter
         $this->theme->end_admin_panel();
 
         $this->theme->start_admin_panel_grid('settings-pair');
-        $this->theme->start_admin_panel('Szablon', 'Motyw publiczny');
+        $this->theme->start_admin_panel('Szablon', 'Niezależne motywy publiczny i administracyjny');
         $this->theme->render_form(
             'index.php?route=/admin/settings',
             [
@@ -2296,12 +2293,20 @@ final class SystemAdminModule implements ModuleInterface, DashboardProviderInter
                     'value' => 'theme',
                 ],
                 [
-                    'name' => 'theme',
-                    'label' => 'Aktywny motyw',
+                    'name' => 'public_theme',
+                    'label' => 'Motyw strony publicznej',
                     'type' => 'select',
-                    'value' => $values['theme'],
+                    'value' => isset($this->availableThemes[$values['public_theme']]) ? $values['public_theme'] : ($app['public_theme'] ?? 'default'),
                     'options' => $this->availableThemes,
-                    'help' => 'Zmiana zacznie obowiązywać od następnego żądania.',
+                    'help' => 'Zmiana obejmuje wyłącznie część publiczną.',
+                ],
+                [
+                    'name' => 'admin_theme',
+                    'label' => 'Motyw panelu administracyjnego',
+                    'type' => 'select',
+                    'value' => isset($this->availableThemes[$values['admin_theme']]) ? $values['admin_theme'] : ($app['admin_theme'] ?? 'default'),
+                    'options' => $this->availableThemes,
+                    'help' => 'Zmiana obejmuje panel, logowanie i przestrzeń konta.',
                 ],
             ],
             'Zapisz szablon',
@@ -2687,7 +2692,13 @@ final class SystemAdminModule implements ModuleInterface, DashboardProviderInter
         try {
             $scope = $request->postString('settings_scope');
             if ($scope === 'theme') {
-                $this->settings->saveThemeChoice($request->postString('theme'), $this->availableThemes, $actor->id);
+                $legacyTheme = $request->postString('theme');
+                $this->settings->saveThemeChoices(
+                    $request->postString('public_theme', $legacyTheme),
+                    $request->postString('admin_theme', $legacyTheme),
+                    $this->availableThemes,
+                    $actor->id,
+                );
             } elseif ($scope === 'branding') {
                 $this->settings->saveBrandingSettings(
                     [

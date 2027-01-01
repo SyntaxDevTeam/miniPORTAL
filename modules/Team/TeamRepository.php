@@ -6,7 +6,7 @@ namespace SyntaxDevTeam\Cms\Modules\Team;
 
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class TeamRepository
 {
@@ -20,7 +20,7 @@ final class TeamRepository
         . 'users.avatar_url, users.status AS user_status';
 
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 

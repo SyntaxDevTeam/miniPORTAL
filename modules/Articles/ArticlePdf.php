@@ -3,17 +3,19 @@
 declare(strict_types=1);
 namespace SyntaxDevTeam\Cms\Modules\Articles;
 
-use SyntaxDevTeam\Cms\Core\ContentRenderer;
+use SyntaxDevTeam\Cms\Core\{ComponentRenderer, ContentRenderer, PreparedDocumentContent, ThemeComponent, SyntaxThemeComponentRenderer};
 
 /** Local PDF renderer. Only sanitised content and bounded local raster images reach Dompdf. */
 final class ArticlePdf
 {
     private const REVISION='1';
-    public function __construct(private readonly string $cacheDirectory,private readonly string $publicUrl='') {}
+    private readonly ComponentRenderer $components;
+    public function __construct(private readonly string $cacheDirectory,private readonly string $publicUrl='',?ComponentRenderer $components=null) {
+        $this->components=$components??new SyntaxThemeComponentRenderer();
+    }
 
     public function html(Article $article): string
     {
-        $escape=static fn(string $value): string=>htmlspecialchars($value,ENT_QUOTES,'UTF-8');
         if(strlen($article->content)>1048576)throw new \RuntimeException('Artykuł przekracza limit eksportu PDF.');
         $content=(new ContentRenderer())->render($article->content,$article->contentFormat);
         $dom=new \DOMDocument('1.0','UTF-8');
@@ -33,14 +35,13 @@ final class ArticlePdf
             }
         }
         // The content wrapper ID was deliberately removed with all author attributes.
-        $body=$dom->getElementsByTagName('body')->item(0);$safe='';
-        foreach($body?->childNodes??[] as $node)$safe.=$dom->saveHTML($node);
+        $safe=PreparedDocumentContent::fromPreparedDom($dom);
         $url=$this->publicUrl.'/article/'.rawurlencode($article->slug);
         $date=$article->publishedAt??$article->updatedAt;
-        $css=file_get_contents(dirname(__DIR__,2).'/templates/shared/assets/css/document-pdf.css');
-        ob_start();
-        require dirname(__DIR__,2).'/templates/Shared/views/document-pdf.php';
-        return (string)ob_get_clean();
+        return $this->components->render(ThemeComponent::ArticleDocument, [
+            'title'=>$article->title, 'category'=>$article->categoryName, 'date'=>$date,
+            'summary'=>$article->summary, 'url'=>$url, 'sanitizedContent'=>$safe,
+        ]);
     }
 
     public function render(Article $article): string

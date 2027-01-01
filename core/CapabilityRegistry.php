@@ -96,6 +96,17 @@ final class CapabilityRegistry
         return reset($implementations);
     }
 
+    /** A missing, ambiguous or incompatible optional provider is not a dependency failure. */
+    public function optionalImplementation(string $capability, string $contract, ?string $moduleId = null): ?object
+    {
+        try {
+            $implementation = $this->implementation($capability, $moduleId);
+            return $implementation instanceof $contract ? $implementation : null;
+        } catch (RuntimeException) {
+            return null;
+        }
+    }
+
     public function hasImplementation(string $capability, ?string $moduleId = null): bool
     {
         $this->assertCapability($capability);

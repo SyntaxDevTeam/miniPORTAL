@@ -6,7 +6,7 @@ namespace SyntaxDevTeam\Cms\Modules\CoreAuth;
 
 use PDO;
 use SyntaxDevTeam\Cms\Core\Security;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 /** Device credentials are independent from OAuth access/refresh tokens. */
 final class RememberLoginService
@@ -14,7 +14,7 @@ final class RememberLoginService
     public const TTL_SECONDS = 30 * 86400;
 
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
         private readonly Security $security,
     ) {
     }
@@ -47,7 +47,7 @@ final class RememberLoginService
             return null;
         }
         [$selector, $validator] = $credential;
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             // Lock and check the current account epoch as well as the device token.

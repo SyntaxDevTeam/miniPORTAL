@@ -7,7 +7,7 @@ namespace SyntaxDevTeam\Cms\Modules\Articles;
 use DomainException;
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class ArticleRepository
 {
@@ -23,7 +23,7 @@ final class ArticleRepository
     private array $schema = [];
 
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 
@@ -149,7 +149,7 @@ final class ArticleRepository
 
     private function requireVisibilityStatuses(): void
     {
-        if ($this->database->connection()->pdo->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
+        if ($this->database->pdo()->getAttribute(PDO::ATTR_DRIVER_NAME) !== 'mysql') {
             return;
         }
 
@@ -658,7 +658,7 @@ final class ArticleRepository
      */
     private function appendToSeries(int $seriesId, array $ids): int
     {
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             if ($pdo->getAttribute(PDO::ATTR_DRIVER_NAME) === 'mysql') {

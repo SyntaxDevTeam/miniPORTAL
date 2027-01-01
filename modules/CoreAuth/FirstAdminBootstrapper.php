@@ -5,12 +5,12 @@ declare(strict_types=1);
 namespace SyntaxDevTeam\Cms\Modules\CoreAuth;
 
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class FirstAdminBootstrapper
 {
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 
@@ -46,7 +46,7 @@ final class FirstAdminBootstrapper
             }
 
             $userId = null;
-            $this->database->action(function ($database) use (
+            $this->database->transaction(function ($database) use (
                 $identity,
                 $displayName,
                 $ownerRole,

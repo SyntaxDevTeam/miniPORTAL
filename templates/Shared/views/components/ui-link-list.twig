@@ -1,0 +1,1 @@
+<nav class="public-link-list{{ two_column ? ' public-link-list-two-column' : '' }}" aria-label="Powiązane zasoby">{% for item in items %}<a class="public-link-item" href="{{ item.href }}"><span>{{ item.label }}</span>{% if item.meta != '' %}<small>{{ item.meta }}</small>{% endif %}<strong aria-hidden="true">&gt;</strong></a>{% endfor %}</nav>{{- '' -}}

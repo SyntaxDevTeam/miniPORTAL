@@ -68,7 +68,7 @@ return [
     ],
     'app' => [
         'name' => (string) $env('APP_NAME', 'miniPORTAL'),
-        'version' => '0.62.1',
+        'version' => '0.62.2',
         'debug' => $envBool('APP_DEBUG', false),
         'timezone' => (string) $env('APP_TIMEZONE', 'Europe/Warsaw'),
         'request_max_body_bytes' => $envInt('REQUEST_MAX_BODY_BYTES', 1048576, 1024),
@@ -78,6 +78,8 @@ return [
             explode(',', (string) $env('TRUSTED_PROXIES', ''))
         ), static fn (string $proxy): bool => $proxy !== '')),
         'theme' => (string) $env('APP_THEME', 'default'),
+        'public_theme' => (string) $env('APP_PUBLIC_THEME', ''),
+        'admin_theme' => (string) $env('APP_ADMIN_THEME', ''),
         'public_url' => (string) $env('SITE_URL', 'https://syntaxdevteam.pl'),
         'public_name' => (string) $env('SITE_NAME', 'SyntaxDevTeam'),
         'public_default_title' => (string) $env(

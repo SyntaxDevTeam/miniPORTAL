@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SyntaxDevTeam\Cms\Templates\SyntaxlauncherTheme;
 
 use SyntaxDevTeam\Cms\Core\ContentRenderer;
-use SyntaxDevTeam\Cms\Core\AdminCatalogComponentsTrait;
+use SyntaxDevTeam\Cms\Templates\Shared\AdminCatalogComponentsTrait;
 use SyntaxDevTeam\Cms\Core\RichTextSanitizer;
 use SyntaxDevTeam\Cms\Core\ThemeInterface;
 
@@ -250,7 +250,7 @@ final class Theme implements \SyntaxDevTeam\Cms\Core\RecruitmentThemeInterface, 
         echo '</body></html>';
     }
 
-    private function renderFastStatsScript(bool $indexable): void
+    private function renderFastStatsScript(bool $indexable, bool $supportsBoost = false): void
     {
         if (!$indexable || !$this->publicFastStatsEnabled || $this->publicFastStatsSiteKey === '') {
             return;

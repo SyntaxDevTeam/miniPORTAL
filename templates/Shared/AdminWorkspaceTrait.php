@@ -91,6 +91,24 @@ trait AdminWorkspaceTrait
     {
         $escape = $this->escape(...);
         $isMenu = $model['mode'] === 'menu';
+        $layout=method_exists($this,'layout')?$this->layout(true):null;
+        if($layout!==null){
+            $rows=[];foreach($model['rows'] as $item){$visible=$item['visible']??null;
+                $rows[]=['key'=>(string)$item['key'],'label'=>(string)$item['label'],'path'=>(string)($item['path']??''),'section'=>(string)($item['section']??''),
+                    'custom_section'=>(string)($item['custom']['section']??''),'order'=>(string)$item['order'],'custom_order'=>(string)($isMenu?($item['custom']['order']??''):($item['custom_order']??'')),
+                    'type'=>(string)($item['type']??''),'description'=>(string)($item['description']??''),'visibility'=>$visible===null?'':($visible?'show':'hide'),
+                    'default_visible'=>(bool)($item['default_visible']??false)];}
+            $groups=[];
+            if($isMenu){foreach($model['rows'] as $index=>$item){
+                $section=(string)($item['effective_section']??$item['custom']['section']??'');
+                if($section==='')$section=(string)($item['section']??'');
+                $groups[$section][]=$rows[$index];
+            }}
+            $menuGroups=[];foreach($groups as $section=>$items)$menuGroups[]=['category'=>(string)$section,'items'=>$items];
+            $shortcuts=[];foreach($model['shortcuts']??[] as $item)$shortcuts[]=['path'=>(string)$item['path'],'label'=>(string)$item['label'],'section'=>(string)$item['section'],'selected'=>(bool)$item['selected']];
+            echo $layout->render('admin-workspace-editor',['menu'=>$isMenu,'token'=>$csrfToken,'categories'=>array_values(array_map('strval',$model['categories']??[])),
+                'rows'=>$rows,'menu_groups'=>$menuGroups,'shortcuts'=>$shortcuts]);return;
+        }
         require __DIR__ . '/views/admin-workspace-editor.php';
     }
 }

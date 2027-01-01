@@ -6,12 +6,12 @@ namespace SyntaxDevTeam\Cms\Modules\CoreAuth;
 
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class CrudAppUserRepository implements UserRepositoryInterface
 {
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
         private readonly ?\SyntaxDevTeam\Cms\Core\HookRegistry $hooks = null,
     ) {
     }
@@ -55,7 +55,7 @@ final class CrudAppUserRepository implements UserRepositoryInterface
             return $existing;
         }
 
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             $user = $pdo->prepare(
@@ -119,7 +119,7 @@ final class CrudAppUserRepository implements UserRepositoryInterface
         ?string $ipHash,
         ?string $userAgent,
     ): bool {
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             $lock = $pdo->prepare('SELECT status FROM users WHERE id = :id FOR UPDATE');

@@ -27,8 +27,8 @@ use SyntaxDevTeam\Cms\Modules\CoreAuth\AdminAccessGate;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AuditLogService;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\AuthService;
 use SyntaxDevTeam\Cms\Modules\CoreAuth\User;
-use SyntaxDevTeam\Cms\Modules\MediaLibrary\MediaAsset;
-use SyntaxDevTeam\Cms\Modules\MediaLibrary\MediaAssetRepository;
+use SyntaxDevTeam\Cms\Core\MediaReference;
+use SyntaxDevTeam\Cms\Core\MediaCatalogInterface;
 
 final class ArticlesModule implements ModuleInterface, PublicNavigationProviderInterface, SeoProviderInterface, HookProviderInterface
 {
@@ -69,6 +69,8 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         'delete' => ['Usuń trwale', 'articles.delete'],
     ];
 
+    private readonly \SyntaxDevTeam\Cms\Core\ComponentRenderer $components;
+
     public function __construct(
         private readonly ThemeInterface $theme,
         private readonly AdminMenuRegistry $menu,
@@ -78,10 +80,12 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         private readonly Security $security,
         private readonly AuditLogService $audit,
         private readonly TemplateCacheInterface $templateCache,
-        private readonly ?MediaAssetRepository $mediaAssets = null,
+        private readonly ?MediaCatalogInterface $mediaAssets = null,
         private readonly ?HookRegistry $hooks = null,
         private readonly string $publicUrl = '',
+        ?\SyntaxDevTeam\Cms\Core\ComponentRenderer $components = null,
     ) {
+        $this->components = $components ?? new \SyntaxDevTeam\Cms\Core\TrustedTemplateComponentRenderer();
     }
 
     public function id(): string
@@ -390,7 +394,9 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         if ($legacy || $request->path() !== (string) parse_url($target, PHP_URL_PATH)) {
             http_response_code(301);
             header('Location: ' . $target, true, 301);
-            echo '<!DOCTYPE html><title>Moved</title><a href="' . htmlspecialchars($target, ENT_QUOTES, 'UTF-8') . '">' . htmlspecialchars($target, ENT_QUOTES, 'UTF-8') . '</a>';
+            echo $this->components->render(
+                \SyntaxDevTeam\Cms\Core\ThemeComponent::Redirect, ['target' => $target]
+            );
             return;
         }
         $filtered = $query !== '' || $category !== '' || $language !== '';
@@ -877,7 +883,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         if($limit['limited']){http_response_code(429);header('Retry-After: '.$limit['retry_after']);return;}
         $user = $this->auth->actualUser();
         if(session_status()===PHP_SESSION_ACTIVE)session_write_close();
-        try{$bytes=(new ArticlePdf(dirname(__DIR__,2).'/cache/article-pdf',$this->publicUrl))->render($article);}
+        try{$bytes=(new ArticlePdf(dirname(__DIR__,2).'/cache/article-pdf',$this->publicUrl,$this->components))->render($article);}
         catch(\RuntimeException){http_response_code(503);header('Retry-After: 5');header('Content-Type: text/plain; charset=utf-8');echo 'Nie udało się przygotować PDF. Spróbuj ponownie za chwilę.';return;}
         if ($request->method() === 'GET') {
             $this->track('downloads', $article->id, $user);
@@ -1350,7 +1356,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         $inherit = $parent !== null
             ? 'Dziedzicz z „' . $parent->name . '”'
             : 'Domyślny kolor motywu';
-        $icons = $this->mediaAssets instanceof MediaAssetRepository
+        $icons = ($this->mediaAssets !== null && $this->mediaAssets->available())
             ? ['' => $parent !== null ? 'Dziedzicz ikonę kategorii nadrzędnej' : 'Bez ikony'] + $this->mediaAssets->options()
             : ['' => 'Bez ikony (Biblioteka grafik niedostępna)'];
         if ($storedIcon !== '' && !isset($icons[$storedIcon])) {
@@ -1408,7 +1414,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
         $icon = trim($request->postString('icon_url'));
         $error = match (true) {
             $accent !== '' && !isset(self::ACCENTS[$accent]) => 'Wybierz kolor z dostępnej palety.',
-            $icon !== '' && $icon !== $storedIcon && !$this->mediaAssets?->findByPublicPath($icon) instanceof MediaAsset
+            $icon !== '' && $icon !== $storedIcon && !$this->mediaAssets?->findReferenceByPublicPath($icon) instanceof MediaReference
                 => 'Wybierz ikonę z Biblioteki grafik.',
             $icon !== '' && !\SyntaxDevTeam\Cms\Core\PublicImageUrl::valid($icon) => 'Adres ikony jest nieprawidłowy.',
             default => '',
@@ -2078,7 +2084,7 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
             $contentFormat
         );
         $media = $this->selectedMediaAsset($request);
-        if ($media instanceof MediaAsset) {
+        if ($media instanceof MediaReference) {
             $content = $this->appendMediaToContent($content, $contentFormat, $media);
         }
 
@@ -2136,23 +2142,23 @@ final class ArticlesModule implements ModuleInterface, PublicNavigationProviderI
     /** @return array<string, string> */
     private function mediaOptions(): array
     {
-        if (!$this->mediaAssets instanceof MediaAssetRepository) {
+        if (!($this->mediaAssets !== null && $this->mediaAssets->available())) {
             return ['' => 'Biblioteka grafik niedostępna'];
         }
 
         return ['' => 'Nie dodawaj grafiki'] + $this->mediaAssets->options();
     }
 
-    private function selectedMediaAsset(Request $request): ?MediaAsset
+    private function selectedMediaAsset(Request $request): ?MediaReference
     {
-        if (!$this->mediaAssets instanceof MediaAssetRepository) {
+        if (!($this->mediaAssets !== null && $this->mediaAssets->available())) {
             return null;
         }
 
-        return $this->mediaAssets->findByPublicPath($request->postString('content_media_path'));
+        return $this->mediaAssets->findReferenceByPublicPath($request->postString('content_media_path'));
     }
 
-    private function appendMediaToContent(string $content, string $contentFormat, MediaAsset $asset): string
+    private function appendMediaToContent(string $content, string $contentFormat, MediaReference $asset): string
     {
         if (str_contains($content, $asset->publicPath)) {
             return $content;

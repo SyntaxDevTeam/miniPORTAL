@@ -3,9 +3,11 @@
 namespace SyntaxDevTeam\Cms\Database;
 
 require_once __DIR__ . '/../libs/Medoo.php';
+require_once __DIR__ . '/DataAccess.php';
 
 use core\libs\Medoo\Medoo;
 use PDO;
+use PDOStatement;
 use Exception;
 
 /**
@@ -13,7 +15,7 @@ use Exception;
  *
  * @mixin Medoo
  */
-class CrudApp
+class CrudApp implements DataAccess
 {
     private static ?CrudApp $instance = null;
     /** @var array<string, CrudApp> */
@@ -49,29 +51,64 @@ class CrudApp
         return $instance;
     }
 
-    public function create($table, $data)
+    public function create($table, $data): ?string
     {
         $this->database->insert($table, $data);
         return $this->database->id();
     }
-    public function read($table, $columns = '*', $where = null)
+    public function read($table, $columns = '*', $where = null): ?array
     {
         $result = $this->database->select($table, $columns, $where);
         return $result !== false ? $result : null;
     }
 
-    public function update($table, $data, $where = null)
+    public function update($table, $data, $where = null): ?PDOStatement
     {
         return $this->database->update($table, $data, $where);
     }
-    public function delete($table, $where)
+    public function delete($table, $where): ?PDOStatement
     {
         return $this->database->delete($table, $where);
     }
-    public function count($table, $where = null)
+    public function count($table, $where = null): ?int
     {
         $data = $this->database->count($table, $where);
         return $data;
+    }
+
+    public function query(string $statement, array $map = []): ?PDOStatement
+    {
+        return $this->database->query($statement, $map);
+    }
+
+    public function insert(string $table, array $values, ?string $primaryKey = null): ?PDOStatement
+    {
+        return $this->database->insert($table, $values, $primaryKey);
+    }
+
+    public function pdo(): PDO
+    {
+        return $this->database->pdo ?? throw new \RuntimeException('Brak aktywnego połączenia DAL.');
+    }
+
+    public function transaction(callable $work): mixed
+    {
+        $pdo = $this->pdo();
+        $pdo->beginTransaction();
+        try {
+            $result = $work($this);
+            if ($result === false) {
+                $pdo->rollBack();
+            } else {
+                $pdo->commit();
+            }
+            return $result;
+        } catch (\Throwable $exception) {
+            if ($pdo->inTransaction()) {
+                $pdo->rollBack();
+            }
+            throw $exception;
+        }
     }
 
     /**
@@ -103,7 +140,7 @@ class CrudApp
     {
         return $this->database->info();
     }
-    public function id()
+    public function id(): ?string
     {
         return $this->database->id();
     }

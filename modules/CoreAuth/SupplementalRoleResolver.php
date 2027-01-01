@@ -6,7 +6,7 @@ namespace SyntaxDevTeam\Cms\Modules\CoreAuth;
 
 use PDO;
 use SyntaxDevTeam\Cms\Core\HookRegistry;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 /** CoreAuth alone resolves external role IDs into current local permissions. No grants are persisted. */
 final class SupplementalRoleResolver
@@ -14,7 +14,7 @@ final class SupplementalRoleResolver
     private const ELIGIBLE = "r.is_system=0 AND r.name NOT IN ('owner','administrator','maintainer','editor','auditor','support','user') "
         . "AND NOT EXISTS (SELECT 1 FROM role_permissions deny_rp JOIN permissions deny_p ON deny_p.id=deny_rp.permission_id WHERE deny_rp.role_id=r.id AND deny_p.name='*')";
 
-    public function __construct(private readonly CrudApp $database) {}
+    public function __construct(private readonly DataAccess $database) {}
 
     /** Public contract for configuration UIs. System roles and wildcard-bearing roles are excluded. */
     public function options(): array

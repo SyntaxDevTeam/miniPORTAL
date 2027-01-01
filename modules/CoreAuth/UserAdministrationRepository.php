@@ -7,14 +7,14 @@ namespace SyntaxDevTeam\Cms\Modules\CoreAuth;
 use PDO;
 use RuntimeException;
 use SyntaxDevTeam\Cms\Core\HookRegistry;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class UserAdministrationRepository
 {
     private const ONLINE_WINDOW_SECONDS = 300;
 
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 
@@ -258,7 +258,7 @@ final class UserAdministrationRepository
             throw new RuntimeException('Identyfikator użytkownika u dostawcy jest zbyt długi.');
         }
 
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             $statement = $pdo->prepare(
@@ -338,7 +338,7 @@ final class UserAdministrationRepository
             throw new RuntimeException('Nie można zmienić ostatniego aktywnego Ownera.');
         }
 
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             $invalidateSessions = $status === 'blocked' && $this->sessionRevocationAvailable($userId);
@@ -365,7 +365,7 @@ final class UserAdministrationRepository
     /** Version changes invalidate every PHP session on its next authenticated request. */
     public function revokeSessions(int $userId, int $actorId, callable $audit): void
     {
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             // Lock both accounts in a stable order; protected-role decisions use current DB state.
@@ -489,7 +489,7 @@ final class UserAdministrationRepository
             throw new RuntimeException('Rola o takim identyfikatorze już istnieje.');
         }
 
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             if ($existing === null) {
@@ -617,7 +617,7 @@ final class UserAdministrationRepository
             }
         }
         $placeholders = implode(',', array_fill(0, count($roles), '?'));
-        $statement = $this->database->connection()->pdo->prepare(
+        $statement = $this->database->pdo()->prepare(
             "SELECT id FROM roles WHERE name IN ({$placeholders}) ORDER BY id"
         );
         $statement->execute(array_values($roles));
@@ -641,7 +641,7 @@ final class UserAdministrationRepository
             }
         }
         $placeholders = implode(',', array_fill(0, count($permissions), '?'));
-        $statement = $this->database->connection()->pdo->prepare(
+        $statement = $this->database->pdo()->prepare(
             "SELECT id FROM permissions WHERE name IN ({$placeholders}) ORDER BY id"
         );
         $statement->execute(array_values($permissions));
@@ -700,7 +700,7 @@ final class UserAdministrationRepository
             return [];
         }
         $placeholders = implode(',', array_fill(0, count($userIds), '?'));
-        $statement = $this->database->connection()->pdo->prepare(sprintf($sqlTemplate, $placeholders));
+        $statement = $this->database->pdo()->prepare(sprintf($sqlTemplate, $placeholders));
         $statement->execute($userIds);
         $values = [];
         foreach ($statement->fetchAll(PDO::FETCH_ASSOC) ?: [] as $row) {
@@ -725,7 +725,7 @@ final class UserAdministrationRepository
             return [];
         }
         $placeholders = implode(',', array_fill(0, count($userIds), '?'));
-        $statement = $this->database->connection()->pdo->prepare(
+        $statement = $this->database->pdo()->prepare(
             "SELECT user_id, MAX(last_seen_at) AS last_seen_at FROM auth_active_sessions "
             . "WHERE user_id IN ({$placeholders}) GROUP BY user_id"
         );

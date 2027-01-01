@@ -356,6 +356,7 @@ $isPollingKernel = $pollingModuleDirectories !== null;
 $moduleBootstrapStartedAt = hrtime(true);
 $moduleBootstrapper->register($moduleDefinitions, [
     'theme' => $theme,
+    'components' => $application->components(),
     'security' => $security,
     'auth' => $auth,
     'providers' => $providers,

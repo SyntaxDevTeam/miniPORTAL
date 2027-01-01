@@ -6,12 +6,12 @@ namespace SyntaxDevTeam\Cms\Modules\CorePages;
 
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class HomepageSectionRepository
 {
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 
@@ -104,7 +104,7 @@ final class HomepageSectionRepository
 
         $operator = $direction === 'up' ? '<' : '>';
         $order = $direction === 'up' ? 'DESC' : 'ASC';
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
 
         if (!$pdo instanceof PDO) {
             return false;
@@ -172,7 +172,7 @@ final class HomepageSectionRepository
      */
     public function importDefaults(array $sections, int $authorId): void
     {
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             // Serializes imports, including when the sections table is empty.

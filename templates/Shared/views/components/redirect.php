@@ -1,0 +1,1 @@
+<?php declare(strict_types=1); ?><!DOCTYPE html><title>Moved</title><a href="<?= $escape($data['target']) ?>"><?= $escape($data['target']) ?></a>

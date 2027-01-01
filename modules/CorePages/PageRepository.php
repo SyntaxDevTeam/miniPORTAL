@@ -6,7 +6,7 @@ namespace SyntaxDevTeam\Cms\Modules\CorePages;
 
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class PageRepository
 {
@@ -14,7 +14,7 @@ final class PageRepository
         . 'navigation_area, navigation_label, sort_order, status, author_id, published_at, created_at, updated_at';
 
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 

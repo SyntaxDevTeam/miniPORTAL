@@ -36,16 +36,23 @@ final class FileTemplateCache implements TemplateCacheInterface
         }
 
         $lock = $this->lock($hash);
+        if ($lock === null) return $renderer();
         try {
             $cached = $this->readFresh($metadataFile, $contentFile);
             if ($cached !== null) {
                 return $cached;
             }
 
+            $normalizedTags = $this->normalizeTags($tags);
+            $epochs = $this->epochs($normalizedTags);
             $content = $renderer();
+            // Invalidation may happen while the callback is rendering. Never cache the obsolete result.
+            if ($epochs !== $this->epochs($normalizedTags)) return $content;
             $metadata = [
                 'namespace' => $this->normalize($namespace),
-                'tags' => $this->normalizeTags($tags),
+                'tags' => $normalizedTags,
+                'epochs' => $epochs,
+                'content_sha256' => hash('sha256', $content),
                 'created_at' => time(),
                 'expires_at' => time() + max(1, $this->ttl),
             ];
@@ -76,6 +83,7 @@ final class FileTemplateCache implements TemplateCacheInterface
             return 0;
         }
 
+        foreach ($tags as $tag) $this->advanceEpoch($tag);
         $hashes = $this->hashesForTags($tags);
         $removed = 0;
         foreach ($hashes as $hash) {
@@ -109,8 +117,10 @@ final class FileTemplateCache implements TemplateCacheInterface
             return 0;
         }
 
+        $this->advanceEpoch('');
         $removed = 0;
-        foreach (glob($this->directory . '/*.{cache,json,lock}', GLOB_BRACE) ?: [] as $file) {
+        // Never unlink locks: another worker may still hold the old inode.
+        foreach (glob($this->directory . '/*.{cache,json}', GLOB_BRACE) ?: [] as $file) {
             if (is_file($file) && !is_link($file) && @unlink($file)) {
                 $removed++;
             }
@@ -167,14 +177,17 @@ final class FileTemplateCache implements TemplateCacheInterface
         $metadata = $this->metadata($metadataFile);
         if (
             $metadata === null
-            || !is_file($contentFile)
+            || !is_file($contentFile) || is_link($contentFile)
+            || !is_array($metadata['tags'] ?? null)
+            || ($metadata['epochs'] ?? null) !== $this->epochs($metadata['tags'])
             || (int) ($metadata['expires_at'] ?? 0) < time()
         ) {
             return null;
         }
         $content = file_get_contents($contentFile);
 
-        return is_string($content) ? $content : null;
+        return is_string($content) && is_string($metadata['content_sha256'] ?? null)
+            && hash_equals($metadata['content_sha256'], hash('sha256', $content)) ? $content : null;
     }
 
     /**
@@ -234,6 +247,28 @@ final class FileTemplateCache implements TemplateCacheInterface
                 @unlink($temporary);
             }
         }
+    }
+
+    /** @param list<string> $tags @return array<string,string> */
+    private function epochs(array $tags): array
+    {
+        $epochs = [];
+        foreach (['', ...$this->normalizeTags($tags)] as $tag) {
+            $file = $this->epochFile($tag);
+            $value = is_file($file) && !is_link($file) ? file_get_contents($file) : false;
+            $epochs[$tag] = is_string($value) ? $value : '0';
+        }
+        return $epochs;
+    }
+
+    private function epochFile(string $tag): string
+    {
+        return $this->directory . '/epoch-' . hash('sha256', $tag) . '.generation';
+    }
+
+    private function advanceEpoch(string $tag): void
+    {
+        if ($this->usable()) $this->atomicWrite($this->epochFile($tag), bin2hex(random_bytes(16)));
     }
 
     private function tagDirectory(): string

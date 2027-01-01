@@ -15,6 +15,8 @@ final class Bootstrap
 
     private TemplateCacheInterface $templateCache;
 
+    private ComponentRenderer $components;
+
     private function __construct(
         private array $config,
         private readonly ThemeInterface $theme,
@@ -58,25 +60,38 @@ final class Bootstrap
         if (AdSenseSettings::client($config['app']) !== '') {
             $security->allowAds($request->path());
         }
-        $themeName = (string) ($config['app']['theme'] ?? 'default');
-        if (!isset($availableThemes[$themeName])) {
-            $themeName = isset($availableThemes[$configuredTheme]) ? $configuredTheme : 'default';
-            $config['app']['theme'] = $themeName;
+        $requestContext = ThemeContext::forRequest($request);
+        $context = ThemeContext::forPresentation($request);
+        $legacy = (string) ($config['app']['theme'] ?? $configuredTheme);
+        $legacy = isset($availableThemes[$legacy]) ? $legacy : (isset($availableThemes[$configuredTheme]) ? $configuredTheme : 'default');
+        foreach (ThemeContext::cases() as $candidate) {
+            $key = $candidate->settingKey();
+            $choice = (string) ($config['app'][$key] ?? '');
+            $config['app'][$key] = isset($availableThemes[$choice]) ? $choice : $legacy;
         }
+        $selection = $themeEngine->loadContext($context, $config['app'], $configuredTheme);
+        $config['app']['theme'] = $selection->name; // legacy consumers use current context's resolved theme
+        $config['app']['theme_context'] = $context->value;
         $application = new self(
             $config,
-            $themeEngine->load($themeName, $config['app'] ?? []),
+            $selection->theme,
             $request,
             $security,
             $availableThemes,
         );
+        $application->components = new SyntaxThemeComponentRenderer($selection->name, $selection->context);
         $application->database = $database;
         $application->databaseStatus = $databaseStatus;
         $cacheConfig = is_array($config['cache'] ?? null) ? $config['cache'] : [];
-        $application->templateCache = new FileTemplateCache(
-            dirname(__DIR__) . '/cache/templates',
-            ($cacheConfig['enabled'] ?? true) === true,
-            (int) ($cacheConfig['ttl'] ?? 300),
+        $application->templateCache = new ContextTemplateCache(
+            new FileTemplateCache(
+                dirname(__DIR__) . '/cache/templates',
+                ($cacheConfig['enabled'] ?? true) === true,
+                (int) ($cacheConfig['ttl'] ?? 300),
+            ),
+            $requestContext,
+            $selection->name,
+            hash('sha256', dirname(__DIR__) . "\0" . (string) ($config['app']['version'] ?? '') . "\0" . (string) filemtime(__FILE__)),
         );
 
         return $application;
@@ -85,6 +100,11 @@ final class Bootstrap
     public function theme(): ThemeInterface
     {
         return $this->theme;
+    }
+
+    public function components(): ComponentRenderer
+    {
+        return $this->components;
     }
 
     public function database(): ?CrudApp
@@ -178,6 +198,8 @@ final class Bootstrap
                 ['setting_key', 'setting_value'],
                 ['setting_key' => [
                     'theme',
+                    'public_theme',
+                    'admin_theme',
                     'public_url',
                     'public_name',
                     'public_default_title',
@@ -223,6 +245,8 @@ final class Bootstrap
             $key = (string) ($row['setting_key'] ?? '');
             if (in_array($key, [
                 'theme',
+                'public_theme',
+                'admin_theme',
                 'public_url',
                 'public_name',
                 'public_default_title',

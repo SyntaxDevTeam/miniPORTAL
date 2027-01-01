@@ -13,6 +13,7 @@ final class Autoloader
     ];
 
     private const CLASS_MAP = [
+        'SyntaxDevTeam\\Cms\\Database\\DataAccess' => __DIR__ . '/database/DataAccess.php',
         'SyntaxDevTeam\\Cms\\Database\\CrudApp' => __DIR__ . '/database/CrudApp.class.php',
     ];
 

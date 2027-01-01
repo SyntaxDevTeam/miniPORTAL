@@ -10,6 +10,14 @@ trait LinkStripTrait
     private function renderLinkStrip(array $section): void
     {
         if (($section['items'] ?? []) === []) { return; }
+        $layout=method_exists($this,'layout')?$this->layout(false):null;
+        if($layout!==null){
+            $items=[];foreach($section['items'] as $item){$href=(string)($item['href']??'');$parts=parse_url($href);
+                if(!is_array($parts)||!in_array(strtolower($parts['scheme']??''),['https','http'],true)||isset($parts['user'])||isset($parts['pass'])||filter_var($href,FILTER_VALIDATE_URL)===false)continue;
+                $items[]=['href'=>$href,'title'=>(string)$item['title'],'description'=>(string)$item['description']];}
+            $asset=static fn(string $name):string=>'/templates/shared/assets/'.$name.'?v='.filemtime(dirname(__DIR__).'/shared/assets/'.$name);
+            echo $layout->render('link-strip',['id'=>$section['key'],'title'=>$section['title'],'items'=>$items,'style'=>$asset('css/link-strip.css'),'script'=>count($section['items'])>=4?$asset('js/link-strip.js'):'']);return;
+        }
         $escape = static fn (string $value): string => htmlspecialchars($value, ENT_QUOTES, 'UTF-8');
         $asset = '/templates/shared/assets/css/link-strip.css';
         $version = filemtime(dirname(__DIR__) . '/shared/assets/css/link-strip.css');

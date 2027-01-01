@@ -6,7 +6,7 @@ namespace SyntaxDevTeam\Cms\Modules\CoreAuthPolicyExtension;
 
 use PDO;
 use RuntimeException;
-use SyntaxDevTeam\Cms\Database\CrudApp;
+use SyntaxDevTeam\Cms\Database\DataAccess;
 
 final class AuthPolicySettingsRepository
 {
@@ -21,7 +21,7 @@ final class AuthPolicySettingsRepository
     ];
 
     public function __construct(
-        private readonly CrudApp $database,
+        private readonly DataAccess $database,
     ) {
     }
 
@@ -67,7 +67,7 @@ final class AuthPolicySettingsRepository
             }
         }
 
-        $pdo = $this->database->connection()->pdo;
+        $pdo = $this->database->pdo();
         $pdo->beginTransaction();
         try {
             $statement = $pdo->prepare(

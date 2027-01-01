@@ -54,6 +54,8 @@ trait ArticleThemeTrait
 
     public function render_article_catalog(array $model): void
     {
+        $layout=method_exists($this,'layout')?$this->layout(false):null;
+        if($layout!==null){echo $layout->render('article-catalog',ArticleViewModel::catalog($model));return;}
         $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
         foreach (['documentation.css', 'article-catalog.css'] as $stylesheet) {
             $path = '/templates/shared/assets/css/' . $stylesheet;
@@ -64,6 +66,8 @@ trait ArticleThemeTrait
 
     public function render_article_series(array $model): void
     {
+        $layout=method_exists($this,'layout')?$this->layout(false):null;
+        if($layout!==null){echo $layout->render('article-series',ArticleViewModel::series($model));return;}
         $escape = static fn (mixed $value): string => htmlspecialchars((string) $value, ENT_QUOTES, 'UTF-8');
         foreach (['documentation.css', 'article-catalog.css'] as $stylesheet) {
             $path = '/templates/shared/assets/css/' . $stylesheet;

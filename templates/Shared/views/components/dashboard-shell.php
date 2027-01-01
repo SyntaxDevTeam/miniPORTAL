@@ -1,0 +1,1 @@
+<?php declare(strict_types=1); ?><section data-admin-async-url="index.php?route=/admin/dashboard/content" aria-busy="true"><?php ($data['loading'])(); ?><noscript><div class="alert alert-info" role="status"><a href="index.php?route=/admin&amp;full=1">Pokaż pełny Dashboard bez JavaScript</a></div></noscript></section>

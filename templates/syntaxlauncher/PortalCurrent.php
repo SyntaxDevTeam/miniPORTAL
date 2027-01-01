@@ -5,7 +5,7 @@ declare(strict_types=1);
 namespace SyntaxDevTeam\Cms\Templates\SyntaxlauncherTheme;
 
 use SyntaxDevTeam\Cms\Core\ContentRenderer;
-use SyntaxDevTeam\Cms\Core\AdminCatalogComponentsTrait;
+use SyntaxDevTeam\Cms\Templates\Shared\AdminCatalogComponentsTrait;
 use SyntaxDevTeam\Cms\Core\RichTextSanitizer;
 use SyntaxDevTeam\Cms\Core\ThemeInterface;
 

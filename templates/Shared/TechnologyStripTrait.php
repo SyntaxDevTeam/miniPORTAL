@@ -12,6 +12,17 @@ trait TechnologyStripTrait
     private function renderTechnologyStrip(array $section): void
     {
         if (($section['items'] ?? []) === []) { return; }
+        $layout=method_exists($this,'layout')?$this->layout(false):null;
+        if($layout!==null){
+            $items=[];foreach($section['items'] as $item){$href='';
+                if(($item['page_slug']??'')!=='')$href='/p/'.rawurlencode($item['page_slug']);
+                else{$candidate=trim(explode("\n",$item['button_url']??'')[0]);if($candidate!==''&&PublicImageUrl::valid($candidate))$href=$candidate;}
+                $logo=(string)($item['logo_url']??'');$items[]=['href'=>$href,'logo'=>$logo!==''&&PublicImageUrl::valid($logo)?$logo:'','title'=>(string)$item['title'],'initials'=>mb_substr($item['title'],0,2)];}
+            $content=(new ContentRenderer())->render($section['content_html']??'',$section['content_format']??'html');
+            $asset=static fn(string $name):string=>'/templates/shared/assets/'.$name.'?v='.filemtime(dirname(__DIR__).'/shared/assets/'.$name);
+            echo $layout->render('technology-strip',['id'=>$section['key'],'title'=>$section['title'],'eyebrow'=>(string)($section['eyebrow']??''),'has_content'=>($section['content_html']??'')!=='',
+                'body'=>\SyntaxTheme\RenderedFragment::capture(static fn()=>print $content),'items'=>$items,'style'=>$asset('css/technologies.css'),'script'=>$asset('js/technologies.js')]);return;
+        }
         $escape = static fn (string $text): string => htmlspecialchars($text, ENT_QUOTES, 'UTF-8');
         $version = filemtime(dirname(__DIR__) . '/shared/assets/css/technologies.css');
         echo '<link rel="stylesheet" href="/templates/shared/assets/css/technologies.css?v=' . $version . '">';
