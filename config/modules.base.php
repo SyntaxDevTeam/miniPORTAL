@@ -113,6 +113,16 @@ use SyntaxDevTeam\Cms\Modules\Wikipedia\WikiRepository;
 use SyntaxDevTeam\Cms\Modules\Widgets\WidgetRepository;
 use SyntaxDevTeam\Cms\Modules\Widgets\WidgetsModule;
 
+// MediaLibrary is installation-specific and absent in the public installer.
+// A class on disk alone does not mean that its database schema is installed/active.
+$optionalMediaAssets = static function (array $services): ?MediaAssetRepository {
+    if (!(($services['module_states']['media_library'] ?? null)?->isActive() ?? false)
+        || !class_exists(MediaAssetRepository::class)) {
+        return null;
+    }
+    return new MediaAssetRepository($services['database']);
+};
+
 return [
     [
         'directory' => 'Recruitment',
@@ -232,7 +242,7 @@ return [
             $services['security'],
             $services['audit'],
             $services['template_cache'],
-            new MediaAssetRepository($services['database']),
+            $optionalMediaAssets($services),
             $services['hooks'] ?? null
         ),
     ],
@@ -302,7 +312,7 @@ return [
             $services['security'],
             $services['audit'],
             $services['template_cache'],
-            new MediaAssetRepository($services['database']),
+            $optionalMediaAssets($services),
             $services['hooks'] ?? null,
             (string) ($services['config']['app']['public_url'] ?? ''),
         ),

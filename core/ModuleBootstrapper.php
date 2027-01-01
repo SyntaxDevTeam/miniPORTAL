@@ -58,6 +58,7 @@ final class ModuleBootstrapper
 
         $registeredDirectories = [];
         $states = $this->states?->all() ?? [];
+        $runtimeServices['module_states'] = $states;
         $selectedDirectories = $onlyDirectories !== null
             ? array_fill_keys(array_values(array_unique($onlyDirectories)), true)
             : null;
